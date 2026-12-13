@@ -12,6 +12,8 @@ The adapter pattern decouples the app from any specific scoring provider, allowi
 
 ### Match Operations and OBS Highlights
 
+- Tagged manual-scoring captures are persisted atomically with live score, innings and ball history under `matches/{id}/highlightCaptures/{deliveryId}`. A directly connected Control Dock transactionally claims pending events; errors remain visible rather than silently replaying stale action. The OBS-host helper owns tenant/match-scoped files and an atomic manifest.
+- Advanced highlight settings configure star runs/boundaries and over-break modes (off, timer, next delivery, manual). Scorer/dock playlist commands use the existing tenant-scoped OBS relay. Playback is operator-triggered, uses a separate normal-speed media source and stats source, plays each clip's middle five seconds, and returns live. See the [broadcast guide](./guides/broadcast/README.md) for setup, operational limits and acceptance checks.
 - Auction Admin > Match Type owns points-table pools, shared schedule defaults, broadcast schedules (including kickoff minus 10 minutes), and scoring presentation settings. Scorer Admin focuses on match operations; matches can be sorted by persistent match number or scheduled time.
 - Deactivated tournaments are blocked at the tenant gate, including legacy default-tenant URLs and already-open pages. Registry access failures fail closed. The current publicly writable database rules are not server-side authorization; authenticated tenant isolation requires an authentication/rules migration.
 - Delay, postpone, and abandonment actions require a reason. Scoring pauses during an interruption and OBS shows a normal-speed status marquee. Resume clears a delay/postponement without resetting the innings.

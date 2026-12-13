@@ -5,13 +5,13 @@
 // extras tracking, replay triggers, bowling consecutive-over prevention.
 // ============================================================================
 
-import { ref, get, set, remove, onValue, push, type Database } from 'firebase/database';
+import { ref, get, set, update, remove, onValue, push, type Database } from 'firebase/database';
 import { PENDING_NEXT_BATSMAN_ID } from '../../types/scoring';
 import type {
   IScoringAdapter, MatchScore, PlayerMatchStats, LiveScore,
   BallEvent, BallOutcome, WicketDetail, LiveBatsman, LiveBowler,
   Innings, BatsmanInnings, BowlerInnings, Extras,
-  ReplayTrigger,
+  ReplayTrigger, HighlightCapture,
 } from '../../types/scoring';
 import { isPowerplayOver } from '../../utils/powerplay';
 
@@ -361,17 +361,31 @@ export class ManualScoringAdapter implements IScoringAdapter {
       updatedInnings.isCompleted = true;
     }
 
-    // Write to Firebase atomically
-    await set(ref(this.db, `${this.basePath}/matches/${matchId}/live`), this.stripUndefinedDeep(updatedLive));
-
-    // Persist full innings data
-    await set(
-      ref(this.db, `${this.basePath}/matches/${matchId}/innings/${currentLive.currentInnings}`),
-      this.stripUndefinedDeep(updatedInnings),
-    );
-
-    // Store ball event in history
-    await set(ref(this.db, `${this.basePath}/matches/${matchId}/balls/${ballEvent.id}`), this.stripUndefinedDeep(ballEvent));
+    const writes: Record<string, unknown> = {
+      live: updatedLive,
+      [`innings/${currentLive.currentInnings}`]: updatedInnings,
+      [`balls/${ballEvent.id}`]: ballEvent,
+    };
+    if (ballEvent.isBoundary || ballEvent.isSix || ballEvent.isWicket) {
+      const highlightPlayerId = wicket?.batsmanId || ballEvent.strikerId;
+      const striker = allBatsmen.find(b => b.playerId === highlightPlayerId);
+      const capture: HighlightCapture = {
+        id: ballEvent.id, matchId, innings: currentLive.currentInnings,
+        battingTeamId: currentInnings.battingTeamId, bowlingTeamId: currentInnings.bowlingTeamId,
+        playerId: highlightPlayerId, playerName: striker?.playerName || currentLive.currentBatsmen[0].playerName,
+        bowlerId: ballEvent.bowlerId, fielderId: wicket?.fielderId,
+        type: wicket ? 'wicket' : ballEvent.isSix ? 'six' : 'four',
+        dismissal: wicket?.dismissalType,
+        brilliantCatch: !!wicket?.brilliantCatch && ['caught', 'caught_and_bowled'].includes(wicket.dismissalType),
+        brilliantFielding: !!wicket?.brilliantFielding,
+        stats: wicket
+          ? `${updatedBowlerFinal.playerName}: ${updatedBowlerFinal.wickets}/${updatedBowlerFinal.runs} · ${wicket.dismissalType}${wicket.fielderName ? ` · ${wicket.fielderName}` : ''}`
+          : `${striker?.playerName || currentLive.currentBatsmen[0].playerName}: ${striker?.runs || 0} (${striker?.balls || 0}) · 4s ${striker?.fours || 0} · 6s ${striker?.sixes || 0}`,
+        timestamp: ballEvent.timestamp, status: 'pending',
+      };
+      writes[`highlightCaptures/${ballEvent.id}`] = capture;
+    }
+    await update(ref(this.db, `${this.basePath}/matches/${matchId}`), this.stripUndefinedDeep(writes));
 
     // Trigger overlay animation + replay on boundaries and wickets
     if ((ballEvent.isBoundary || ballEvent.isSix || ballEvent.isWicket)
@@ -511,6 +525,7 @@ export class ManualScoringAdapter implements IScoringAdapter {
   async undoLastBall(matchId: string, previousLive: LiveScore, lastBallId: string): Promise<void> {
     await set(ref(this.db, `${this.basePath}/matches/${matchId}/live`), previousLive);
     await set(ref(this.db, `${this.basePath}/matches/${matchId}/balls/${lastBallId}`), null);
+    await remove(ref(this.db, `${this.basePath}/matches/${matchId}/highlightCaptures/${lastBallId}`));
   }
 
   /**

@@ -4,6 +4,7 @@ const firebase = vi.hoisted(() => ({
   ref: vi.fn((_database: unknown, path?: string) => ({ path })),
   push: vi.fn(() => ({ key: 'ball-wicket-1' })),
   set: vi.fn().mockResolvedValue(undefined),
+  update: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('firebase/database', () => firebase);
@@ -50,9 +51,24 @@ describe('ManualScoringAdapter deferred wicket replacement', () => {
     expect(result.updatedLive.currentBatsmen.some(batter => batter.playerId === PENDING_NEXT_BATSMAN_ID)).toBe(true);
     expect(result.updatedInnings.batsmen.find(batter => batter.playerId === 'batter-1')).toMatchObject({ isOut: true, dismissal: 'b bowler' });
     const writtenPaths = firebase.set.mock.calls.map(([firebaseRef]) => (firebaseRef as { path?: string }).path);
-    expect(writtenPaths).toContain('tenants/test/scoring/matches/match-1/live');
-    expect(writtenPaths).toContain('tenants/test/scoring/matches/match-1/innings/1');
-    expect(writtenPaths).toContain('tenants/test/scoring/matches/match-1/balls/ball-wicket-1');
+    expect(firebase.update).toHaveBeenCalledWith({ path: 'tenants/test/scoring/matches/match-1' }, expect.objectContaining({
+      live: expect.objectContaining({ wickets: 1 }),
+      'innings/1': expect.objectContaining({ totalWickets: 1 }),
+      'balls/ball-wicket-1': expect.objectContaining({ isWicket: true }),
+      'highlightCaptures/ball-wicket-1': expect.objectContaining({ type: 'wicket', status: 'pending' }),
+    }));
     expect(writtenPaths.some(path => path?.endsWith('/overlay') || path?.endsWith('/replayTrigger'))).toBe(false);
+
+    await adapter.recordBall('match-1', live, innings, {
+      outcome: 'W',
+      wicket: { dismissalType: 'caught', batsmanId: 'batter-1', bowlerId: 'bowler-1', fielderId: 'fielder-1', brilliantCatch: true },
+    });
+    expect(firebase.update).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+      'highlightCaptures/ball-wicket-1': expect.objectContaining({ brilliantCatch: true, fielderId: 'fielder-1' }),
+    }));
+    await adapter.recordBall('match-1', live, innings, { outcome: 'NB+6' });
+    expect(firebase.update).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+      'highlightCaptures/ball-wicket-1': expect.objectContaining({ type: 'six', playerId: 'batter-1', innings: 1 }),
+    }));
   });
 });

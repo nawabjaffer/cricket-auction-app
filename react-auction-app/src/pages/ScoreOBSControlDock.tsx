@@ -7,14 +7,18 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { IoPlay, IoPause, IoPlayBack, IoPlayForward, IoRefresh, IoRadio } from 'react-icons/io5';
-import { onValue, ref } from 'firebase/database';
+import { onValue, ref, update } from 'firebase/database';
+import { HighlightSettings } from '../components/HighlightSettings';
+import { HighlightPlaylistControls } from '../components/HighlightPlaylistControls';
+import { obsHighlightService } from '../services/scoring/obsHighlightService';
+import { watchOverBreaks } from '../services/scoring/obsOverBreakService';
 import { scoringService } from '../services/scoring';
 import { initializeSharedOBSProfileService, sharedOBSProfileService } from '../services/sharedOBSProfileService';
 import { realtimeSync } from '../services/realtimeSync';
 import { tenantPath } from '../services/tenantPath';
 import { obsService } from '../services/obsService';
 import { obsConnectionBridgeService, type OBSConnectionBridgePresence } from '../services/obsConnectionBridgeService';
-import { CRICKET_REPLAY_MEDIA_INPUT, CRICKET_LIVE_SCENE, obsStreamingPresetService } from '../services/obsStreamingPresetService';
+import { CRICKET_REPLAY_MEDIA_INPUT, CRICKET_LIVE_SCENE, CRICKET_SUPER_MOVEMENTS_CONTROL, obsStreamingPresetService } from '../services/obsStreamingPresetService';
 import { obsReplaySourceService } from '../services/scoring/obsReplaySourceService';
 import { liveCommentService } from '../services/liveCommentService';
 import { requestYouTubeReadToken, startYouTubeLiveChat } from '../services/youtubeLiveChat';
@@ -372,8 +376,9 @@ export default function ScoreOBSControlDock() {
 
   // Restart relay watcher whenever the selected match or OBS connection changes
   useEffect(() => {
-    if (!selectedMatchId || obsStatus !== 'connected' || replayConfig.buttons.length === 0) return;
+    if (!selectedMatchId || obsStatus !== 'connected') return;
     obsReplaySourceService.watchRelayCommands(selectedMatchId, replayConfig);
+    return () => obsReplaySourceService.stopRelayWatch();
     // watchRelayCommands calls stopRelayWatch() internally before subscribing
   }, [selectedMatchId, obsStatus, replayConfig]);
 
@@ -471,6 +476,42 @@ export default function ScoreOBSControlDock() {
     actionQueueRef.current = nextAction;
     return nextAction;
   }, [showFeedback, updateReplayActionLog]);
+
+  useEffect(() => {
+    const db = realtimeSync.getDatabase();
+    if (!db || !selectedMatchId || obsStatus !== 'connected') return;
+    return obsHighlightService.watchCaptures(db, tenantPath('scoring'), selectedMatchId, replayConfig, showFeedback);
+  }, [selectedMatchId, obsStatus, replayConfig, showFeedback]);
+
+  useEffect(() => {
+    const db = realtimeSync.getDatabase();
+    if (!db || !selectedMatchId || obsStatus !== 'connected') return;
+    return watchOverBreaks(db, tenantPath('scoring'), selectedMatchId, replayConfig, showFeedback);
+  }, [selectedMatchId, obsStatus, replayConfig, showFeedback]);
+
+  useEffect(() => {
+    if (!replayConfig.automaticHighlights || obsStatus !== 'connected') return;
+    let active = true;
+    let reading = false;
+    let lastState = '';
+    const timer = setInterval(() => {
+      if (reading) return;
+      reading = true;
+      void obsService.request<{ inputSettings: { text?: string } }>('GetInputSettings', { inputName: CRICKET_SUPER_MOVEMENTS_CONTROL })
+        .then(response => {
+          if (!active) return;
+          const control = JSON.parse(response.inputSettings.text || '{}') as { requestId?: string; status?: string; error?: string };
+          const state = `${control.requestId}:${control.status}:${control.error}`;
+          if (state !== lastState && control.status === 'error') showFeedback(`OBS replay helper: ${control.error || 'Operation failed. Check OBS script log.'}`);
+          lastState = state;
+        })
+        .catch(error => {
+          if (active && lastState !== String(error)) showFeedback(`OBS replay helper unavailable: ${String(error)}`);
+          lastState = String(error);
+        }).finally(() => { reading = false; });
+    }, 1000);
+    return () => { active = false; clearInterval(timer); };
+  }, [obsStatus, replayConfig.automaticHighlights, showFeedback]);
 
   useEffect(() => {
     const adsScene = replayConfig.inningsBreakSceneName;
@@ -1175,6 +1216,13 @@ export default function ScoreOBSControlDock() {
       {/* ═══ REPLAY SOURCE CONTROL ═══ */}
       </>}
       <div className="score-dock__replay-panel">
+        <HighlightSettings config={replayConfig} onChange={changes => {
+          const db = realtimeSync.getDatabase();
+          if (!db) { showFeedback('Database is not connected.'); return; }
+          void update(ref(db, tenantPath('scoring/overlayConfig/obsReplayConfig')), changes)
+            .catch(error => showFeedback(`Could not save advanced settings: ${String(error)}`));
+        }} />
+        {selectedMatchId && liveScore && <HighlightPlaylistControls matchId={selectedMatchId} score={liveScore} config={replayConfig} report={showFeedback} />}
         <div className="score-dock__replay-header">
           <span className="score-dock__replay-title">🎬 Replay Control</span>
           {enabledButtons.length > 0 && <span className="score-dock__replay-count">{enabledButtons.length} buttons</span>}

@@ -16,7 +16,9 @@
 import { ref, onValue, set, push, runTransaction, type Database } from 'firebase/database';
 import { obsService } from '../obsService';
 import { obsStreamingPresetService } from '../obsStreamingPresetService';
-import type { OBSReplayButton, OBSReplayConfig, OBSButtonSeriesStep } from '../../types/scoring';
+import type { OBSReplayButton, OBSReplayConfig, OBSButtonSeriesStep, HighlightSelection } from '../../types/scoring';
+import { obsHighlightService } from './obsHighlightService';
+import { startOverBreak } from './obsOverBreakService';
 import { resolveReplayButton } from '../../utils/obsReplayConfig';
 
 // Default preset buttons — each maps to the typical Replay Source hotkey names.
@@ -123,6 +125,7 @@ export interface OBSRelayCommand {
   consumed: boolean;
   status?: 'pending' | 'running' | 'success' | 'error';
   error?: string;
+  highlightSelection?: HighlightSelection;
 }
 
 export interface OBSButtonExecutionResult {
@@ -343,7 +346,7 @@ class OBSReplaySourceService {
    * Write a relay command to Firebase.
    * Mobile uses this when it cannot connect directly to OBS WebSocket.
    */
-  async sendRelayCommand(matchId: string, buttonId: string): Promise<string> {
+  async sendRelayCommand(matchId: string, buttonId: string, highlightSelection?: HighlightSelection): Promise<string> {
     if (!this.db) throw new Error('OBS relay is not initialized');
     const commandsPath = `${this.basePath}/obsRelayCommands`;
     const newRef = push(ref(this.db, commandsPath));
@@ -355,6 +358,7 @@ class OBSReplaySourceService {
       timestamp: Date.now(),
       consumed: false,
       status: 'pending',
+      ...(highlightSelection ? { highlightSelection } : {}),
     };
     await set(newRef, command);
     return newRef.key;
@@ -412,6 +416,20 @@ class OBSReplaySourceService {
               await obsService.assertYouTubeBroadcastReady();
               const status = await obsService.request<{ outputActive: boolean }>('GetStreamStatus');
               if (!status.outputActive) await obsService.request('StartStream');
+              result = { success: true, completedSteps: 1, totalSteps: 1, errors: [] };
+            } catch (error) {
+              result = { success: false, completedSteps: 0, totalSteps: 1, errors: [error instanceof Error ? error.message : String(error)] };
+            }
+          } else if (claimed.buttonId === '__over_break__' && claimed.matchId) {
+            try {
+              await startOverBreak(this.db!, this.basePath, claimed.matchId, config);
+              result = { success: true, completedSteps: 1, totalSteps: 1, errors: [] };
+            } catch (error) {
+              result = { success: false, completedSteps: 0, totalSteps: 1, errors: [error instanceof Error ? error.message : String(error)] };
+            }
+          } else if (claimed.buttonId === '__highlight_play__' && claimed.matchId && claimed.highlightSelection) {
+            try {
+              await obsHighlightService.play(this.basePath, claimed.matchId, claimed.highlightSelection, config);
               result = { success: true, completedSteps: 1, totalSteps: 1, errors: [] };
             } catch (error) {
               result = { success: false, completedSteps: 0, totalSteps: 1, errors: [error instanceof Error ? error.message : String(error)] };

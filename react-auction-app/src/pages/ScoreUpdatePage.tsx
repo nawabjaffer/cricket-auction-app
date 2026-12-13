@@ -35,6 +35,7 @@ import type { CricHeroesSyncData } from '../hooks/useCricHeroesSyncAdapter';
 import FieldPlacementEditor from '../components/FieldPlacementEditor/FieldPlacementEditor';
 import LiveCameraSwitcher from '../components/LiveCameraSwitcher/LiveCameraSwitcher';
 import { getDockReplayButtons } from '../utils/obsReplayConfig';
+import { HighlightPlaylistControls } from '../components/HighlightPlaylistControls';
 import './ScoreUpdatePage.css';
 import { useMobileScoringOptions } from '../hooks/useMobileScoringOptions';
 
@@ -1255,6 +1256,7 @@ export default function ScoreUpdatePage() {
         </button>
       </div>
 
+      {matchId && <HighlightPlaylistControls matchId={matchId} score={liveScore} report={setObsRelayFeedback} />}
       {/* ── OBS Custom Buttons (relay to OBS dock) ───────────────────── */}
       {obsRelayButtons.length > 0 && matchId && (
         <div className="score-update__overlay-triggers" style={{ marginTop: '0.8rem' }}>
@@ -1659,6 +1661,8 @@ function WicketModal({ battingLineup, bowlingLineup, currentBatsmen, currentBowl
   const [fielderId, setFielderId] = useState('');
   const [newBatsmanId, setNewBatsmanId] = useState('');
   const [runsCompleted, setRunsCompleted] = useState(0);
+  const [brilliantCatch, setBrilliantCatch] = useState(false);
+  const [brilliantFielding, setBrilliantFielding] = useState(false);
 
   // Show runs completed field for run_out (batsmen cross before dismissal)
   const showRunsCompleted = dismissalType === 'run_out';
@@ -1704,6 +1708,12 @@ function WicketModal({ battingLineup, bowlingLineup, currentBatsmen, currentBowl
           </div>
         )}
 
+        {['caught', 'caught_and_bowled'].includes(dismissalType) && <label className="score-update__modal-field">
+          <span><input type="checkbox" checked={brilliantCatch} onChange={e => setBrilliantCatch(e.target.checked)} /> Brilliant catch — save to Best Catches</span>
+        </label>}
+        {['caught', 'caught_and_bowled', 'run_out', 'stumped'].includes(dismissalType) && <label className="score-update__modal-field">
+          <span><input type="checkbox" checked={brilliantFielding} onChange={e => setBrilliantFielding(e.target.checked)} /> Brilliant fielding — save highlight</span>
+        </label>}
         {showRunsCompleted && (
           <div className="score-update__modal-field">
             <label>Runs completed before run out</label>
@@ -1745,6 +1755,8 @@ function WicketModal({ battingLineup, bowlingLineup, currentBatsmen, currentBowl
               const isCaughtAndBowled = dismissalType === 'caught_and_bowled';
               onConfirm({
                 dismissalType,
+                brilliantCatch: brilliantCatch && ['caught', 'caught_and_bowled'].includes(dismissalType),
+                brilliantFielding: brilliantFielding && ['caught', 'caught_and_bowled', 'run_out', 'stumped'].includes(dismissalType),
                 batsmanId: outBatsman,
                 bowlerId: currentBowler.playerId,
                 fielderId: isCaughtAndBowled ? currentBowler.playerId : (fielderId || undefined),

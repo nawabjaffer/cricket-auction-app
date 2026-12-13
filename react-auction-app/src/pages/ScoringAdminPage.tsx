@@ -6,6 +6,7 @@
 /* eslint-disable react-refresh/only-export-components -- exports the admin configuration section used by AdminPanel */
 
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useId } from 'react';
+import { HighlightSettings } from '../components/HighlightSettings';
 import { motion, AnimatePresence } from 'framer-motion';
 import { get, onValue, ref, set as fbSet } from 'firebase/database';
 import { IoAdd, IoTrash, IoSave, IoClose, IoPlay, IoStop, IoTrophy, IoSettings, IoImage, IoFlash, IoVideocam, IoLink, IoDesktop, IoPencil, IoPeople, IoGameController } from 'react-icons/io5';
@@ -4810,6 +4811,9 @@ function OBSWebSocketTab({ config, setConfig, onFeedback, baseUrl }: {
         replayDirectory: replayConfig.replayDirectory,
         matchHighlightsEnabled: replayConfig.matchHighlightsEnabled,
         saveSuperMovements: replayConfig.saveSuperMovements,
+        automaticHighlights: replayConfig.automaticHighlights,
+        highlightSceneName: replayConfig.highlightSceneName,
+        overBreakSceneName: replayConfig.overBreakSceneName,
       });
       if (result.replayDirectory) setCurrentReplayDirectory(result.replayDirectory);
       const setupWarnings = [...result.warnings];
@@ -5405,6 +5409,7 @@ function OBSWebSocketTab({ config, setConfig, onFeedback, baseUrl }: {
       {/* Auto-replay settings */}
       <section className="obs-ws-group">
       <h3 className="scoring-admin__subsection-title">Replay Buffer &amp; Automatic Replay</h3>
+      <HighlightSettings config={replayConfig} onChange={updateReplayConfig} />
       <div className="scoring-admin__form-grid">
         <div className="scoring-admin__field scoring-admin__field--checkbox">
           <label>

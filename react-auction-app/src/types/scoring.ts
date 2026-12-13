@@ -93,6 +93,8 @@ export type DismissalType =
 
 export interface WicketDetail {
   dismissalType: DismissalType;
+  brilliantCatch?: boolean;
+  brilliantFielding?: boolean;
   batsmanId: string;
   bowlerId: string;
   fielderId?: string;      // for caught, run out, stumped
@@ -941,6 +943,14 @@ export interface OBSReplayButton {
 }
 
 export interface OBSReplayConfig {
+  automaticHighlights?: boolean;
+  starRuns?: number;
+  starBoundaries?: number;
+  highlightSceneName?: string;
+  overBreakMode?: 'off' | 'timer' | 'next_delivery' | 'manual';
+  overBreakSceneName?: string;
+  overBreakSeconds?: number;
+  overBreakOverlay?: OverlayType;
   replaySceneName?: string;  // scene to switch to when showing replay
   drsSceneName?: string;     // scene to switch to for DRS review
   drsMediaInputName?: string;
@@ -958,6 +968,32 @@ export interface OBSReplayConfig {
   instantReplaySourceName?: string;
   instantReplaySourceNames?: string[];
   buttons: OBSReplayButton[];
+}
+
+export interface HighlightSelection {
+  kind: 'player' | 'batting' | 'bowling' | 'best_catches' | 'best_fielding';
+  playerId?: string;
+  innings: number;
+}
+
+export interface HighlightCapture {
+  id: string;
+  matchId: string;
+  innings: number;
+  battingTeamId: string;
+  bowlingTeamId: string;
+  playerId: string;
+  playerName: string;
+  bowlerId: string;
+  fielderId?: string;
+  type: 'four' | 'six' | 'wicket' | 'fielding';
+  dismissal?: DismissalType;
+  brilliantCatch?: boolean;
+  brilliantFielding?: boolean;
+  stats: string;
+  timestamp: number;
+  status: 'pending' | 'running' | 'saved' | 'error';
+  error?: string;
 }
 
 // Replay Trigger (written to RTDB for overlay/dock to consume)
