@@ -6,6 +6,7 @@
 
 import { ref, get, set, update, onValue, remove, runTransaction, type Database } from 'firebase/database';
 import { MatchIndex } from '../matchIndex';
+import { withStoredHighlightConfig } from '../highlights/highlightConfig';
 import { ManualScoringAdapter } from './ManualScoringAdapter';
 import { CricHeroesAdapter } from './CricHeroesAdapter';
 import type {
@@ -373,9 +374,11 @@ export class ScoringService {
 
   // ── Overlay Config (persisted settings) ────────────────────────────────────
 
+  /** Saves overlay settings while keeping the stored highlight settings, which HighlightRepository owns. */
   async saveOverlayConfig(config: ScoringOverlayConfig): Promise<void> {
     const db = this.ensureDb();
-    await set(ref(db, `${this.basePath}/overlayConfig`), this.stripUndefinedDeep(config));
+    const clean = this.stripUndefinedDeep(config);
+    await runTransaction(ref(db, `${this.basePath}/overlayConfig`), stored => withStoredHighlightConfig(clean, stored));
   }
 
   async getOverlayConfig(): Promise<ScoringOverlayConfig | null> {

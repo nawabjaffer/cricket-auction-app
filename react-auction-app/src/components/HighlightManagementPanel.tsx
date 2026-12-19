@@ -28,10 +28,14 @@ function repository(): HighlightRepository {
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-/** Admin page for the Highlights Management System: storage, interruption package, franchise intros and library. */
-export function HighlightManagementPanel({ teams, matches, baseUrl, liveSceneName, onFeedback }: {
+export const HIGHLIGHT_SETTINGS_SECTION_ID = 'obs-highlight-settings';
+
+/**
+ * App-to-OBS highlight integration settings: storage location, cloud endpoint and API keys, OBS playback mode,
+ * interruption scene and franchise intros. Rendered in Scoring Admin → OBS Settings.
+ */
+export function HighlightIntegrationSettings({ teams, baseUrl, liveSceneName, onFeedback }: {
   teams: TeamOption[];
-  matches: MatchSetup[];
   baseUrl: string;
   liveSceneName?: string;
   onFeedback: (message: string) => void;
@@ -48,17 +52,17 @@ export function HighlightManagementPanel({ teams, matches, baseUrl, liveSceneNam
     setSaving(true);
     try {
       await repository().saveConfig(normalizeHighlightConfig(draft));
-      onFeedback('Highlights Management settings saved. Run OBS Match Setup to apply scene changes.');
+      onFeedback('Highlight settings saved. Run OBS Match Setup to apply scene changes.');
     } catch (error) { onFeedback(`Could not save highlight settings: ${message(error)}`); }
     finally { setSaving(false); }
   };
 
-  return <section className="scoring-admin__section hms">
-    <div className="scoring-admin__section-header"><h2>Highlights Management System</h2></div>
+  return <section id={HIGHLIGHT_SETTINGS_SECTION_ID} className="obs-ws-group hms">
+    <h3 className="scoring-admin__subsection-title">Highlights storage, cloud sync and interruption scene</h3>
     <p className="scoring-admin__hint">
-      Every boundary, wicket and tagged fielding moment is captured by the OBS helper into a local library and, when enabled,
-      uploaded to private cloud storage. Interruption packages play the franchise intro, highlights, best catches and best spells
-      in a separate OBS scene with a live match marquee.
+      Where the OBS helper keeps captured clips, the cloud endpoint and API keys it uses, how OBS plays clips (local, auto-synced
+      cache or remote stream), and the rain/interruption scene with franchise intros and live marquee. These settings are saved
+      separately with <strong>Save highlight settings</strong>.
     </p>
     <StorageSettings draft={draft} update={update} />
     <InterruptionSettings draft={draft} update={update} baseUrl={baseUrl} />
@@ -70,7 +74,27 @@ export function HighlightManagementPanel({ teams, matches, baseUrl, liveSceneNam
       </button>
       <button type="button" className="scoring-admin__btn scoring-admin__btn--secondary" disabled={!dirty || saving} onClick={() => saved && setDraft(saved)}>Discard changes</button>
     </div>
-    <HighlightLibrary matches={matches} config={saved || draft} onFeedback={onFeedback} />
+  </section>;
+}
+
+/** Highlights tab: the clip library. Configuration lives in OBS Settings ({@link HighlightIntegrationSettings}). */
+export function HighlightManagementPanel({ matches, onFeedback, onOpenSettings }: {
+  matches: MatchSetup[];
+  onFeedback: (message: string) => void;
+  onOpenSettings: () => void;
+}) {
+  const config = useHighlightManagementConfig() || DEFAULT_HIGHLIGHT_MANAGEMENT_CONFIG;
+  return <section className="scoring-admin__section hms">
+    <div className="scoring-admin__section-header"><h2>Highlights Management System</h2></div>
+    <p className="scoring-admin__hint">
+      Every boundary, wicket and tagged fielding moment is captured by the OBS helper into a local library and, when enabled,
+      uploaded to private cloud storage. Storage, API keys, OBS playback mode, the interruption scene and franchise intros are
+      configured in <strong>OBS Settings</strong>.
+    </p>
+    <div className="scoring-admin__form-actions">
+      <button type="button" className="scoring-admin__btn scoring-admin__btn--secondary" onClick={onOpenSettings}>Open highlight settings in OBS Settings</button>
+    </div>
+    <HighlightLibrary matches={matches} config={config} onFeedback={onFeedback} />
   </section>;
 }
 

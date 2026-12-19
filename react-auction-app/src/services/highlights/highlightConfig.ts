@@ -140,3 +140,24 @@ export function validateHighlightConfig(config: HighlightManagementConfig, liveS
   }
   return errors;
 }
+
+/** Key under `overlayConfig` owned by HighlightRepository; whole-overlay saves must never write it. */
+export const HIGHLIGHT_CONFIG_KEY = 'highlightManagement';
+
+type ConfigRecord = Record<string, unknown>;
+const isRecord = (value: unknown): value is ConfigRecord => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** Returns `config` with the highlight settings replaced by the stored copy, so overlay saves cannot roll them back. */
+export function withStoredHighlightConfig<T extends object>(config: T, stored: unknown): T {
+  const rest: ConfigRecord = { ...(config as ConfigRecord) };
+  delete rest[HIGHLIGHT_CONFIG_KEY];
+  const current = isRecord(stored) ? stored[HIGHLIGHT_CONFIG_KEY] : undefined;
+  return (current === undefined ? rest : { ...rest, [HIGHLIGHT_CONFIG_KEY]: current }) as T;
+}
+
+/** True when two overlay snapshots differ only in their highlight settings. */
+export function onlyHighlightConfigChanged(previous: unknown, next: unknown): boolean {
+  if (!isRecord(previous) || !isRecord(next)) return false;
+  const strip = (value: ConfigRecord) => JSON.stringify(withStoredHighlightConfig(value, undefined));
+  return strip(previous) === strip(next);
+}

@@ -50,11 +50,11 @@
   <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker></defs>
   <g font-size="13" font-family="system-ui">
     <text x="20" y="28" fill="#38bdf8" font-weight="700">BROWSER UI</text>
-    <a href="../../src/components/HighlightManagementPanel.tsx"><rect x="20" y="40" width="220" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="32" y="64">HighlightManagementPanel</text><text x="32" y="84" fill="#94a3b8">Admin: storage, intros, library</text></a>
+    <a href="../../src/components/HighlightManagementPanel.tsx"><rect x="20" y="40" width="220" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="32" y="64">HighlightManagementPanel</text><text x="32" y="84" fill="#94a3b8">OBS Settings + library</text></a>
     <a href="../../src/components/HighlightPlaylistControls.tsx"><rect x="260" y="40" width="220" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="272" y="64">HighlightPlaylistControls</text><text x="272" y="84" fill="#94a3b8">Scorer/dock playlists</text></a>
     <a href="../../src/pages/ScoreOBSControlDock.tsx"><rect x="500" y="40" width="220" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="512" y="64">ScoreOBSControlDock</text><text x="512" y="84" fill="#94a3b8">Watchers + relay executor</text></a>
     <a href="../../src/pages/ScoreOBSInterruptionPage.tsx"><rect x="740" y="40" width="220" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="752" y="64">ScoreOBSInterruptionPage</text><text x="752" y="84" fill="#94a3b8">Logo intro + marquee</text></a>
-    <a href="../../src/pages/ScoringAdminPage.tsx"><rect x="980" y="40" width="200" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="992" y="64">ScoringAdminPage</text><text x="992" y="84" fill="#94a3b8">Highlights tab, Match Setup</text></a>
+    <a href="../../src/pages/ScoringAdminPage.tsx"><rect x="980" y="40" width="200" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="992" y="64">ScoringAdminPage</text><text x="992" y="84" fill="#94a3b8">OBS Settings, Match Setup</text></a>
 
     <text x="20" y="148" fill="#a78bfa" font-weight="700">SERVICES (FACADES / ORCHESTRATION)</text>
     <a href="../../src/services/scoring/obsHighlightService.ts"><rect x="20" y="160" width="270" height="56" rx="10" fill="#0d1528" stroke="#a78bfa"/><text x="32" y="184">obsHighlightService</text><text x="32" y="204" fill="#94a3b8">Capture, play, sync, retention</text></a>
@@ -89,12 +89,12 @@
 <h2 id="layers">Layers and files</h2>
 <div class="layers">
   <section class="layer" style="--c: var(--ui)"><h3>UI (presentation only)</h3><div class="boxes">
-    <div class="box"><a href="../../src/components/HighlightManagementPanel.tsx">HighlightManagementPanel.tsx</a><p>Admin tab for storage location (local, both, cloud), credential type, endpoint, bucket, region, profile, playback mode, prefix and retention; the <b>Cloud credentials</b> section that installs API keys on the OBS computer; interruption scene, playlists and marquee; per-franchise intro video, logo, colours and animation; and the library with storage status, upload retry and retention.</p></div>
+    <div class="box"><a href="../../src/components/HighlightManagementPanel.tsx">HighlightManagementPanel.tsx</a><p><code>HighlightIntegrationSettings</code>, rendered in Scoring Admin → OBS Settings, for storage location (local, both, cloud), credential type, endpoint, bucket, region, profile, playback mode, prefix and retention; the <b>Cloud credentials</b> section that installs API keys on the OBS computer; interruption scene, playlists and marquee; per-franchise intro video, logo, colours and animation; and the library with storage status, upload retry and retention.</p></div>
     <div class="box"><a href="../../src/components/HighlightPlaylistControls.tsx">HighlightPlaylistControls.tsx</a><p>Playlist picker generated from the strategy catalogue, including all innings. Also provides InBetweenOver, interruption start/stop and fielding tags.</p></div>
     <div class="box"><a href="../../src/pages/ScoreOBSInterruptionPage.tsx">ScoreOBSInterruptionPage.tsx</a><p>Transparent OBS browser source at <code>/cricket/scorer/obs-interruption</code>. It shows the animated franchise logo screen and a scrolling marquee.</p></div>
     <div class="box"><a href="../../src/pages/ScoreOBSInterruptionPage.css">ScoreOBSInterruptionPage.css</a><p>Zoom, spin, pulse and sweep animations, the marquee, and a reduced-motion fallback.</p></div>
     <div class="box"><a href="../../src/pages/ScoreOBSControlDock.tsx">ScoreOBSControlDock.tsx</a><p>Starts the capture and interruption watchers with the live HMS config.</p></div>
-    <div class="box"><a href="../../src/pages/ScoringAdminPage.tsx">ScoringAdminPage.tsx</a><p>Highlights tab and Match Setup options for the interruption scene.</p></div>
+    <div class="box"><a href="../../src/pages/ScoringAdminPage.tsx">ScoringAdminPage.tsx</a><p>OBS Settings tab hosts <code>HighlightIntegrationSettings</code> beside the other app-to-OBS settings; the Highlights tab shows the library. The overlay subscription keeps unsaved OBS edits when only highlight settings change.</p></div>
     <div class="box"><a href="../../src/pages/scorerPages.tsx">scorerPages.tsx</a><p>Route registry entry <code>obs-interruption</code>, wired in <a href="../../src/main.tsx">main.tsx</a> and <a href="../../src/pages/GameScorerPage.tsx">GameScorerPage.tsx</a>.</p></div>
   </div></section>
   <div class="arrow">▼ UI calls facades only</div>
@@ -153,7 +153,7 @@
 
 <h2 id="credentials">Credential delivery flow</h2>
 <ol>
-  <li>The admin opens <a href="../../src/components/HighlightManagementPanel.tsx">HighlightManagementPanel</a> on the OBS computer and connects the OBS WebSocket tab to <code>localhost</code> (or <code>wss://</code>).</li>
+  <li>The admin opens Scoring Admin → OBS Settings on the OBS computer, connects to <code>localhost</code> (or <code>wss://</code>), and uses the cloud credentials form in <a href="../../src/components/HighlightManagementPanel.tsx">HighlightIntegrationSettings</a>.</li>
   <li><a href="../../src/services/highlights/cloudCredentials.ts">CloudCredentialService.install</a> validates the key, checks <a href="../../src/services/obsService.ts">obsService.isPrivateChannel</a>, and sends <code>{operation: "credentials", credentialRequest}</code> through <a href="../../src/services/highlights/obsHelperChannel.ts">ObsHelperChannel</a>. Nothing is written to RTDB, the relay or local storage.</li>
   <li>On its next tick, <a href="../../public/assets/obs-super-movements.py">tick</a> pops <code>credentialRequest</code> before any other work. <code>handle_credentials</code> validates it, writes <code>&lt;profile&gt;.json</code> with mode 0600 and an <code>active.json</code> marker, and replaces <code>cloud_auth</code>. <code>write_control</code> then rewrites the source without the secret.</li>
   <li>The helper heartbeat publishes <code>cloudUpload</code> (provider, endpoint, bucket, profile, identity, fingerprint, source). The admin and dock use <code>cloudUploadProblem</code> to flag mismatches with the saved settings.</li>

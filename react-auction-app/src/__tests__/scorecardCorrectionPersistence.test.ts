@@ -33,4 +33,20 @@ describe('scorecard correction persistence', () => {
       { 'innings/1': innings, live, final },
     );
   });
+
+  it('saves overlay settings without overwriting highlight settings owned by the highlight repository', async () => {
+    const scoring = new ScoringService();
+    scoring.initialize({} as never, 'tenants/ppl-2026/scoring');
+    firebase.runTransaction.mockImplementationOnce(async (_ref: unknown, apply: (stored: unknown) => unknown) => ({
+      committed: true,
+      snapshot: apply({ highlightManagement: { saved: 'server' }, liveSceneName: 'Old' }),
+    }));
+
+    await scoring.saveOverlayConfig({ liveSceneName: 'Live', highlightManagement: { saved: 'stale' } } as never);
+
+    const [target, apply] = firebase.runTransaction.mock.calls.at(-1)!;
+    expect(target).toEqual({ path: 'tenants/ppl-2026/scoring/overlayConfig' });
+    expect(apply({ highlightManagement: { saved: 'server' } })).toEqual({ liveSceneName: 'Live', highlightManagement: { saved: 'server' } });
+    expect(firebase.set).not.toHaveBeenCalled();
+  });
 });

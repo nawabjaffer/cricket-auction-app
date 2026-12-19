@@ -28,7 +28,8 @@ import { cricHeroesReader, isValidCricHeroesUrl } from '../services/scoring/cric
 import type { CricHeroesSnapshot } from '../services/scoring/cricHeroesReader';
 import { useCricHeroesSyncAdapter } from '../hooks/useCricHeroesSyncAdapter';
 import { uploadFileToStorage } from '../services';
-import { HighlightManagementPanel } from '../components/HighlightManagementPanel';
+import { HIGHLIGHT_SETTINGS_SECTION_ID, HighlightIntegrationSettings, HighlightManagementPanel } from '../components/HighlightManagementPanel';
+import { onlyHighlightConfigChanged, withStoredHighlightConfig } from '../services/highlights/highlightConfig';
 import { useHighlightManagementConfig } from '../hooks/useHighlightManagementConfig';
 import { CRICHEROES_EXTENSION } from '../config/cricheroesExtension';
 import { CRICKET_REPLAY_SCENE, CRICKET_DRS_MEDIA_INPUT, CRICKET_LIVE_SCENE, obsStreamingPresetService } from '../services/obsStreamingPresetService';
@@ -196,7 +197,13 @@ function ScoringAdminPageContent({ configurationOnly = false }: { configurationO
     try {
       unsubs.push(scoringService.subscribeMatches(setMatches));
       unsubs.push(scoringService.subscribeAds(setAds));
-      unsubs.push(scoringService.subscribeOverlayConfig((cfg) => setOverlayConfig(cfg)));
+      let lastStoredOverlay: ScoringOverlayConfig | null = null;
+      unsubs.push(scoringService.subscribeOverlayConfig((cfg) => {
+        // A highlight-settings save must not discard unsaved edits in other OBS settings sections.
+        const keepLocalEdits = onlyHighlightConfigChanged(lastStoredOverlay, cfg);
+        lastStoredOverlay = cfg;
+        setOverlayConfig(current => keepLocalEdits ? withStoredHighlightConfig(current, cfg) : cfg);
+      }));
       unsubs.push(cricHeroesMappingService.subscribe(mappings => {
         const nextMappings = mappings || loadCricHeroesNameMappings();
         setCricHeroesNameMappings(nextMappings);
@@ -334,15 +341,17 @@ function ScoringAdminPageContent({ configurationOnly = false }: { configurationO
             setConfig={setOverlayConfig}
             onFeedback={showFeedback}
             baseUrl={baseUrl}
+            teams={allTeams}
           />
         )}
         {activeTab === 'highlights' && (
           <HighlightManagementPanel
-            teams={allTeams}
             matches={matches}
-            baseUrl={baseUrl}
-            liveSceneName={overlayConfig.obsReplayConfig?.liveSceneName}
             onFeedback={showFeedback}
+            onOpenSettings={() => {
+              setActiveTab('obs');
+              window.setTimeout(() => document.getElementById(HIGHLIGHT_SETTINGS_SECTION_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+            }}
           />
         )}
       </div>
@@ -4458,11 +4467,12 @@ function describeHotkey(rawHotkey: string): HotkeyDescriptor {
   };
 }
 
-function OBSWebSocketTab({ config, setConfig, onFeedback, baseUrl }: {
+function OBSWebSocketTab({ config, setConfig, onFeedback, baseUrl, teams }: {
   config: ScoringOverlayConfig;
   setConfig: (c: ScoringOverlayConfig) => void;
   onFeedback: (msg: string) => void;
   baseUrl: string;
+  teams: React.ComponentProps<typeof HighlightIntegrationSettings>['teams'];
 }) {
   const highlightManagement = useHighlightManagementConfig();
   const [saving, setSaving] = useState(false);
@@ -5464,6 +5474,13 @@ function OBSWebSocketTab({ config, setConfig, onFeedback, baseUrl }: {
         </div>
       </div>
       </section>
+
+      <HighlightIntegrationSettings
+        teams={teams}
+        baseUrl={baseUrl}
+        liveSceneName={replayConfig.liveSceneName}
+        onFeedback={onFeedback}
+      />
 
       {/* Replay Source Button Configurator */}
       <section className="obs-ws-group obs-ws-buttons-group">

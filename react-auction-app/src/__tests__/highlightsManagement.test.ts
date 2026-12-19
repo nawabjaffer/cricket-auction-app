@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HighlightCapture, LiveScore, MatchSetup } from '../types/scoring';
 import type { HelperUploadEvent, InterruptionShowState } from '../types/highlights';
-import { GOOGLE_STORAGE_ENDPOINT, normalizeHighlightConfig, normalizeStorageEndpoint, validateHighlightConfig } from '../services/highlights/highlightConfig';
+import { GOOGLE_STORAGE_ENDPOINT, normalizeHighlightConfig, normalizeStorageEndpoint, onlyHighlightConfigChanged, validateHighlightConfig, withStoredHighlightConfig } from '../services/highlights/highlightConfig';
 import { buildCredentialRequest, CloudCredentialService, type SecureOBSTransport } from '../services/highlights/cloudCredentials';
 import { buildInterruptionPackage, buildPlaylist, isPlayable } from '../services/highlights/playlistStrategies';
 import { createHighlightStorage } from '../services/highlights/storageProviders';
@@ -50,6 +50,20 @@ describe('HMS config', () => {
     expect(prefix('../../public/./x')).toBe('highlights/public/x');
     expect(validateHighlightConfig(normalizeHighlightConfig({ storage: { cloud: { enabled: true, pathPrefix: 'a?b' } } })))
       .toEqual(['Cloud folder prefix may only contain letters, numbers, spaces, ".", "_", "-", "(", ")" and "/".']);
+  });
+
+  it('keeps stored highlight settings when other OBS settings are saved from a stale copy', () => {
+    const stored = { liveSceneName: 'Live', highlightManagement: { version: 2 } };
+    expect(withStoredHighlightConfig({ liveSceneName: 'Main', highlightManagement: { version: 1 } }, stored))
+      .toEqual({ liveSceneName: 'Main', highlightManagement: { version: 2 } });
+    expect(withStoredHighlightConfig({ liveSceneName: 'Main', highlightManagement: { version: 1 } }, null)).toEqual({ liveSceneName: 'Main' });
+  });
+
+  it('detects snapshots that changed only their highlight settings', () => {
+    const before = { liveSceneName: 'Live', highlightManagement: { version: 1 } };
+    expect(onlyHighlightConfigChanged(before, { liveSceneName: 'Live', highlightManagement: { version: 2 } })).toBe(true);
+    expect(onlyHighlightConfigChanged(before, { liveSceneName: 'Main', highlightManagement: { version: 2 } })).toBe(false);
+    expect(onlyHighlightConfigChanged(null, before)).toBe(false);
   });
 });
 
