@@ -31,7 +31,7 @@ export default function GameScorerPage({ route }: Readonly<Props>) {
   const navigate = useNavigate();
   const [state, setState] = useState<CheckState>({ status: 'loading' });
   // OBS browser sources must stay transparent — never show an opaque box over the live feed.
-  const isBroadcastSurface = route === 'overlay' || route === 'obs-dock';
+  const isBroadcastSurface = route === 'overlay' || route === 'obs-dock' || route === 'obs-interruption';
 
   useEffect(() => {
     let cancelled = false;

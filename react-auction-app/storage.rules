@@ -1,0 +1,17 @@
+rules_version = '2';
+
+// Deployed with `npm run deploy:storage-rules`.
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Highlight archive: written, played (signed URLs) and deleted only by the OBS-host helper using a
+    // service account through the Google Cloud Storage API, which these client rules do not grant.
+    match /highlights/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Every other app path keeps the previously deployed open-access rule and its expiry date.
+    match /{root}/{rest=**} {
+      allow read, write: if root != 'highlights' && request.time < timestamp.date(2028, 7, 21);
+    }
+  }
+}

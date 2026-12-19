@@ -28,6 +28,8 @@ import { cricHeroesReader, isValidCricHeroesUrl } from '../services/scoring/cric
 import type { CricHeroesSnapshot } from '../services/scoring/cricHeroesReader';
 import { useCricHeroesSyncAdapter } from '../hooks/useCricHeroesSyncAdapter';
 import { uploadFileToStorage } from '../services';
+import { HighlightManagementPanel } from '../components/HighlightManagementPanel';
+import { useHighlightManagementConfig } from '../hooks/useHighlightManagementConfig';
 import { CRICHEROES_EXTENSION } from '../config/cricheroesExtension';
 import { CRICKET_REPLAY_SCENE, CRICKET_DRS_MEDIA_INPUT, CRICKET_LIVE_SCENE, obsStreamingPresetService } from '../services/obsStreamingPresetService';
 import BroadcastScheduleManager from '../components/AdminPanel/BroadcastScheduleManager';
@@ -240,6 +242,7 @@ function ScoringAdminPageContent({ configurationOnly = false }: { configurationO
           { key: 'ticker', icon: <IoDesktop size={16} />, label: 'Ticker' },
           { key: 'stats', icon: <IoTrophy size={16} />, label: 'Stats' },
           { key: 'obs', icon: <IoLink size={16} />, label: 'OBS Settings' },
+          { key: 'highlights', icon: <IoVideocam size={16} />, label: 'Highlights' },
         ] as { key: Tab; icon: React.ReactNode; label: string }[]).filter(tab => isScoringAdminTabVisible(tab.key, configurationOnly) && (!mobile || mobileScoringTabVisible(tab.key, mobileOptions))).map(tab => (
           <button
             key={tab.key}
@@ -331,6 +334,15 @@ function ScoringAdminPageContent({ configurationOnly = false }: { configurationO
             setConfig={setOverlayConfig}
             onFeedback={showFeedback}
             baseUrl={baseUrl}
+          />
+        )}
+        {activeTab === 'highlights' && (
+          <HighlightManagementPanel
+            teams={allTeams}
+            matches={matches}
+            baseUrl={baseUrl}
+            liveSceneName={overlayConfig.obsReplayConfig?.liveSceneName}
+            onFeedback={showFeedback}
           />
         )}
       </div>
@@ -4452,6 +4464,7 @@ function OBSWebSocketTab({ config, setConfig, onFeedback, baseUrl }: {
   onFeedback: (msg: string) => void;
   baseUrl: string;
 }) {
+  const highlightManagement = useHighlightManagementConfig();
   const [saving, setSaving] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'disconnected' | 'connected' | 'connecting' | 'error'>('disconnected');
   const [connectionMode, setConnectionMode] = useState<OBSAdminConnectionMode>(() => {
@@ -4814,6 +4827,9 @@ function OBSWebSocketTab({ config, setConfig, onFeedback, baseUrl }: {
         automaticHighlights: replayConfig.automaticHighlights,
         highlightSceneName: replayConfig.highlightSceneName,
         overBreakSceneName: replayConfig.overBreakSceneName,
+        interruptionHighlights: true,
+        interruptionSceneName: highlightManagement?.interruption.sceneName,
+        interruptionOverlayUrl: `${baseUrl}/cricket/scorer/obs-interruption`,
       });
       if (result.replayDirectory) setCurrentReplayDirectory(result.replayDirectory);
       const setupWarnings = [...result.warnings];

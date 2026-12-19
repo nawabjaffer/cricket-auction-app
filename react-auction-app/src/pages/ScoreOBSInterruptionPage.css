@@ -1,0 +1,95 @@
+.obs-interruption {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: transparent;
+  color: #fff;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  pointer-events: none;
+}
+
+.obs-interruption__intro {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 24px;
+  background: radial-gradient(circle at center, color-mix(in srgb, var(--hms-primary) 70%, #fff 10%) 0%, var(--hms-primary) 55%, #020617 100%);
+  animation: hms-fade-in 0.6s ease-out both;
+}
+
+.obs-interruption__rays {
+  position: absolute;
+  inset: -50%;
+  background: repeating-conic-gradient(from 0deg, transparent 0deg 12deg, color-mix(in srgb, var(--hms-accent) 18%, transparent) 12deg 18deg);
+  animation: hms-spin 24s linear infinite;
+}
+
+.obs-interruption__logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 360px;
+  height: 360px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 8px var(--hms-accent), 0 0 120px color-mix(in srgb, var(--hms-accent) 60%, transparent);
+}
+
+.obs-interruption__logo img { width: 78%; height: 78%; object-fit: contain; }
+.obs-interruption__logo span { font-size: 140px; font-weight: 900; }
+
+.obs-interruption__team,
+.obs-interruption__reason { position: relative; margin: 0; text-align: center; text-shadow: 0 6px 24px rgba(0, 0, 0, 0.6); }
+.obs-interruption__team { font-size: 72px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; animation: hms-rise 0.9s 0.4s ease-out both; }
+.obs-interruption__reason { font-size: 32px; color: var(--hms-accent); animation: hms-rise 0.9s 0.7s ease-out both; }
+
+.obs-interruption__intro--zoom .obs-interruption__logo { animation: hms-zoom 1.2s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.obs-interruption__intro--spin .obs-interruption__logo { animation: hms-spin-in 1.4s ease-out both; }
+.obs-interruption__intro--pulse .obs-interruption__logo { animation: hms-zoom 0.9s ease-out both, hms-pulse 1.8s 0.9s ease-in-out infinite; }
+.obs-interruption__intro--sweep .obs-interruption__logo { animation: hms-sweep 1.1s ease-out both; }
+
+.obs-interruption__marquee {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+  height: 64px;
+  background: linear-gradient(90deg, #020617, var(--hms-primary));
+  border-top: 4px solid var(--hms-accent);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.obs-interruption__badge {
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  background: var(--hms-accent);
+  color: #020617;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.obs-interruption__track { flex: 1; overflow: hidden; display: flex; align-items: center; }
+.obs-interruption__items { display: flex; gap: 64px; padding-left: 64px; white-space: nowrap; animation: hms-marquee var(--hms-marquee-seconds, 28s) linear infinite; }
+.obs-interruption__items span::after { content: '•'; margin-left: 64px; color: var(--hms-accent); }
+
+@keyframes hms-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hms-spin { to { transform: rotate(360deg); } }
+@keyframes hms-zoom { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes hms-spin-in { from { transform: rotate(-540deg) scale(0.3); opacity: 0; } to { transform: rotate(0) scale(1); opacity: 1; } }
+@keyframes hms-pulse { 50% { transform: scale(1.06); } }
+@keyframes hms-sweep { from { transform: translateX(-120vw) skewX(-12deg); } to { transform: translateX(0) skewX(0); } }
+@keyframes hms-rise { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes hms-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .obs-interruption *,
+  .obs-interruption__intro { animation: none !important; }
+  .obs-interruption__items { flex-wrap: wrap; white-space: normal; }
+  .obs-interruption__items span[aria-hidden='true'] { display: none; }
+}

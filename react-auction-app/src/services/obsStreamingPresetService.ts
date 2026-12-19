@@ -1,4 +1,6 @@
 import { obsService } from './obsService';
+import { CRICKET_SUPER_MOVEMENTS_CONTROL, ObsHelperChannel } from './highlights/obsHelperChannel';
+import { CRICKET_INTERRUPTION_SCENE } from './highlights/highlightConfig';
 import type { OBSReplayButton, OBSReplayConfig } from '../types/scoring';
 
 export const CRICKET_STREAMING_COLLECTION = 'Cricket Match Streaming';
@@ -16,8 +18,12 @@ export const CRICKET_OVERLAY_WIDTH = 1920;
 export const CRICKET_OVERLAY_HEIGHT = 1080;
 export const CRICKET_HIGHLIGHTS_SCENE = 'Match Highlights';
 export const CRICKET_PLAYER_HIGHLIGHTS_SCENE = 'Cricket - Highlights';
+export const CRICKET_HIGHLIGHT_CLIP = 'Cricket Highlight Clip';
+export const CRICKET_FRANCHISE_INTRO = 'Cricket Franchise Intro';
+export const CRICKET_INTERRUPTION_OVERLAY = 'Cricket Interruption Overlay';
+export { CRICKET_INTERRUPTION_SCENE };
 export const CRICKET_HIGHLIGHTS_INPUT = 'Cricket Match Highlights VLC';
-export const CRICKET_SUPER_MOVEMENTS_CONTROL = 'Cricket Super Movements Control';
+export { CRICKET_SUPER_MOVEMENTS_CONTROL };
 
 export interface CricketStreamingPresetOptions {
   cameraCount: number;
@@ -33,6 +39,11 @@ export interface CricketStreamingPresetOptions {
   automaticHighlights?: boolean;
   highlightSceneName?: string;
   overBreakSceneName?: string;
+  /** Builds the rain/interruption highlights scene (requires automaticHighlights). */
+  interruptionHighlights?: boolean;
+  interruptionSceneName?: string;
+  /** Browser source URL for the animated franchise intro and live marquee. */
+  interruptionOverlayUrl?: string;
 }
 
 export interface CricketStreamingPresetResult {
@@ -487,7 +498,7 @@ class OBSStreamingPresetService {
         throw new Error('Choose a separate scene for normal-speed highlights, not Live or the legacy VLC playlist scene.');
       await ensureScene(scene);
       if (!mediaKind) throw new Error('Automatic highlights requires OBS Media Source.');
-      if (!await ensureInput(scene, 'Cricket Highlight Clip', mediaKind, {
+      if (!await ensureInput(scene, CRICKET_HIGHLIGHT_CLIP, mediaKind, {
         is_local_file: true, local_file: '', speed_percent: 100, loop: false,
         restart_on_activate: false, close_when_inactive: false,
       })) throw new Error('Could not create the normal-speed highlight media source.');
@@ -500,6 +511,29 @@ class OBSStreamingPresetService {
         await obsService.request('SetSceneItemTransform', { sceneName: scene, sceneItemId: item.sceneItemId,
           sceneItemTransform: { positionX: 40, positionY: 980 } });
       }
+    }
+    if (options.automaticHighlights && options.interruptionHighlights) {
+      const scene = options.interruptionSceneName || CRICKET_INTERRUPTION_SCENE;
+      if ([liveScene, options.highlightSceneName || CRICKET_PLAYER_HIGHLIGHTS_SCENE, options.overBreakSceneName || 'InBetweenOver'].includes(scene))
+        throw new Error('Choose a separate scene for interruption highlights.');
+      await ensureScene(scene);
+      await ensureInput(scene, CRICKET_HIGHLIGHT_CLIP, mediaKind);
+      if (!await ensureInput(scene, CRICKET_FRANCHISE_INTRO, mediaKind, {
+        is_local_file: false, input: '', speed_percent: 100, loop: false, restart_on_activate: false, close_when_inactive: false,
+      })) throw new Error('Could not create the franchise intro media source.');
+      if (inputs.has('Cricket Highlight Stats')) {
+        await ensureSceneItem(scene, 'Cricket Highlight Stats');
+        const item = await obsService.request<{ sceneItemId: number }>('GetSceneItemId', { sceneName: scene, sourceName: 'Cricket Highlight Stats' });
+        // Keep clip stats clear of the bottom marquee.
+        await obsService.request('SetSceneItemTransform', { sceneName: scene, sceneItemId: item.sceneItemId, sceneItemTransform: { positionX: 40, positionY: 40 } });
+      }
+      if (options.interruptionOverlayUrl && browserKind) {
+        await ensureInput(scene, CRICKET_INTERRUPTION_OVERLAY, browserKind, {
+          url: options.interruptionOverlayUrl, width: CRICKET_OVERLAY_WIDTH, height: CRICKET_OVERLAY_HEIGHT,
+          fps: 30, shutdown: false, restart_when_active: true,
+        });
+      } else warnings.push('Interruption intro animation and marquee need the OBS Browser Source.');
+      await ensureSceneItem(scene, audioScene);
     }
     if (options.matchHighlightsEnabled) {
       await ensureScene(CRICKET_HIGHLIGHTS_SCENE);
@@ -593,25 +627,12 @@ class OBSStreamingPresetService {
 
   async saveSuperMovement(signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) throw new Error('Cancelled by user.');
-    const settings = await obsService.request<{ inputSettings: { text?: string } }>('GetInputSettings', { inputName: CRICKET_SUPER_MOVEMENTS_CONTROL });
-    const control = JSON.parse(settings.inputSettings.text || '{}') as Record<string, unknown>;
-    if (!control.saveEnabled) throw new Error('Enable Save Super Movements and run Match Setup first.');
-    if (['armed', 'copying', 'playing', 'requested'].includes(String(control.status))) throw new Error('The OBS replay helper is busy. Return live or wait for the current capture.');
-    if (Date.now() - Number(control.readyAt || 0) > 5000) throw new Error('Load the Super Movements Python script in OBS Tools > Scripts first.');
-    const requestId = crypto.randomUUID();
-    await obsService.request('SetInputSettings', { inputName: CRICKET_SUPER_MOVEMENTS_CONTROL,
-      inputSettings: { text: JSON.stringify({ ...control, operation: 'super_movement', requestId, armedAt: Date.now(), status: 'armed', error: '', savedPath: '' }) }, overlay: true });
-    if (signal?.aborted) throw new Error('Cancelled by user.');
-    await obsService.request('SaveReplayBuffer');
-    for (let attempt = 0; attempt < 150; attempt++) {
-      if (signal?.aborted) throw new Error('Cancelled by user. The saved clip may still finish copying in OBS.');
-      const response = await obsService.request<{ inputSettings: { text?: string } }>('GetInputSettings', { inputName: CRICKET_SUPER_MOVEMENTS_CONTROL });
-      const result = JSON.parse(response.inputSettings.text || '{}') as Record<string, unknown>;
-      if (result.requestId === requestId && result.status === 'saved') return;
-      if (result.requestId === requestId && result.status === 'error') throw new Error(String(result.error || 'OBS could not copy the Super Movement.'));
-      await new Promise<void>(resolve => setTimeout(resolve, 200));
-    }
-    throw new Error('Timed out waiting for the Super Movements copy. Check the OBS script log and disk space.');
+    const channel = new ObsHelperChannel(obsService, CRICKET_SUPER_MOVEMENTS_CONTROL, 200, 150);
+    await channel.send({ operation: 'super_movement' }, {
+      saveReplay: true, requireBuffer: false, signal, doneStates: ['saved'],
+      validate: control => { if (!control.saveEnabled) throw new Error('Enable Save Super Movements and run Match Setup first.'); },
+      notReadyMessage: 'Load the Super Movements Python script in OBS Tools > Scripts first.',
+    });
   }
 
   async openDRSReview(inputName = CRICKET_DRS_MEDIA_INPUT, sceneName = 'Cricket - DRS', signal?: AbortSignal, durationSeconds = 40): Promise<void> {

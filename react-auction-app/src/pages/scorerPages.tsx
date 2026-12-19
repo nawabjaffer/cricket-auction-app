@@ -14,6 +14,7 @@ import ScoreCameraPage from './ScoreCameraPage';
 import ScoreCameraAdminPage from './ScoreCameraAdminPage';
 import ScoreCameraHostPage from './ScoreCameraHostPage';
 import ScoreOBSControlDock from './ScoreOBSControlDock';
+import ScoreOBSInterruptionPage from './ScoreOBSInterruptionPage';
 import LiveQuestionPage from './LiveQuestionPage';
 import LiveCommentsPage from './LiveCommentsPage';
 
@@ -36,7 +37,7 @@ import ScorecardDesignerPage from './ScorecardDesignerPage';
 import MobileStudioPage from './MobileStudioPage';
 
 export type ScorerRouteKey =
-  | 'admin' | 'update' | 'overlay' | 'obs-dock'
+  | 'admin' | 'update' | 'overlay' | 'obs-dock' | 'obs-interruption'
   | 'camera' | 'camera-admin' | 'camera-host' | 'live-question' | 'live-chat' | 'designer' | 'mobile-app';
 
 /** Sports that currently have an implemented scorer workspace. */
@@ -69,6 +70,7 @@ export function buildScorerPages(): Record<SupportedGameType, Partial<Record<Sco
       'camera-admin': <ScoreCameraAdminPage />,
       'camera-host': <ScoreCameraHostPage />,
       'obs-dock': <ScoreOBSControlDock />,
+      'obs-interruption': <ScoreOBSInterruptionPage />,
       'live-question': <LiveQuestionPage />,
       'live-chat': <LiveCommentsPage />,
       designer: <ScorecardDesignerPage gameType="cricket" />,

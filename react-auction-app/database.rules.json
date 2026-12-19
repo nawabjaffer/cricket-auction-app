@@ -25,6 +25,27 @@
           "adminCommands": {
             ".indexOn": ["timestamp", "processed"]
           }
+        },
+        "scoring": {
+          "matches": {
+            "$matchId": {
+              "highlightCaptures": {
+                "$captureId": {
+                  "storage": {
+                    "$location": {
+                      ".validate": "($location === 'local' || $location === 'cloud') && newData.hasChildren(['status', 'updatedAt'])",
+                      "status": { ".validate": "newData.isString() && newData.val().matches(/^(queued|saved|uploading|uploaded|error|expired|deleted)$/)" },
+                      "path": { ".validate": "newData.isString() && newData.val().length <= 1024 && !newData.val().contains('..') && ($location !== 'cloud' || newData.val().beginsWith('highlights/'))" },
+                      "error": { ".validate": "newData.isString() && newData.val().length <= 500" },
+                      "updatedAt": { ".validate": "newData.isNumber()" },
+                      "seq": { ".validate": "newData.isNumber()" },
+                      "$other": { ".validate": false }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

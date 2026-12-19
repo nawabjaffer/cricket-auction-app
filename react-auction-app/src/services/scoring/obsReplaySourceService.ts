@@ -18,6 +18,7 @@ import { obsService } from '../obsService';
 import { obsStreamingPresetService } from '../obsStreamingPresetService';
 import type { OBSReplayButton, OBSReplayConfig, OBSButtonSeriesStep, HighlightSelection } from '../../types/scoring';
 import { obsHighlightService } from './obsHighlightService';
+import { obsInterruptionService } from './obsInterruptionService';
 import { startOverBreak } from './obsOverBreakService';
 import { resolveReplayButton } from '../../utils/obsReplayConfig';
 
@@ -149,9 +150,34 @@ export interface OBSButtonExecutionOptions {
   onProgress?: (progress: OBSButtonExecutionProgress) => void;
 }
 
+type SpecialCommand = (command: OBSRelayCommand, config: OBSReplayConfig) => Promise<unknown>;
+
+const requireMatch = (command: OBSRelayCommand): string => {
+  if (!command.matchId) throw new Error('Relay command is missing its match.');
+  return command.matchId;
+};
+
 class OBSReplaySourceService {
   private db: Database | null = null;
   private basePath = '';
+
+  /** Command registry for relay actions that are not configured buttons; add new actions here. */
+  private readonly specialCommands: Record<string, SpecialCommand> = {
+    __youtube_broadcast_start__: async () => {
+      await obsService.assertYouTubeBroadcastReady();
+      const status = await obsService.request<{ outputActive: boolean }>('GetStreamStatus');
+      if (!status.outputActive) await obsService.request('StartStream');
+    },
+    __over_break__: (command, config) => startOverBreak(this.db!, this.basePath, requireMatch(command), config),
+    __highlight_play__: (command, config) => {
+      if (!command.highlightSelection) throw new Error('Choose a highlight playlist.');
+      return obsHighlightService.play(this.basePath, requireMatch(command), command.highlightSelection, config);
+    },
+    __interruption_start__: (command, config) => obsInterruptionService.start(this.basePath, requireMatch(command), config, undefined, this.db!),
+    __highlight_sync__: command => obsHighlightService.retryCloudSync(this.basePath, requireMatch(command)),
+    __highlight_retention__: command => obsHighlightService.applyCloudRetention(this.basePath, requireMatch(command)),
+    __interruption_stop__: (command, config) => obsInterruptionService.stop(this.basePath, requireMatch(command), config, this.db!),
+  };
   private relayUnsub: (() => void) | null = null;
   private activeSeriesAbort: AbortController | null = null;
 
@@ -364,6 +390,12 @@ class OBSReplaySourceService {
     return newRef.key;
   }
 
+  /** Sends a relay command and resolves with the dock's result. */
+  async executeRelayCommand(matchId: string, buttonId: string, highlightSelection?: HighlightSelection): Promise<{ success: boolean; error?: string }> {
+    const commandId = await this.sendRelayCommand(matchId, buttonId, highlightSelection);
+    return this.waitForRelayResult(matchId, commandId);
+  }
+
   waitForRelayResult(_matchId: string, commandId: string, timeoutMs = 120_000): Promise<{ success: boolean; error?: string }> {
     if (!this.db) return Promise.resolve({ success: false, error: 'OBS relay is not initialized' });
     const commandRef = ref(this.db, `${this.basePath}/obsRelayCommands/${commandId}`);
@@ -411,25 +443,10 @@ class OBSReplaySourceService {
           const claimed = claim.snapshot.val() as OBSRelayCommand;
           const button = config.buttons.find(b => b.id === claimed.buttonId && b.enabled);
           let result: OBSButtonExecutionResult;
-          if (claimed.buttonId === '__youtube_broadcast_start__') {
+          const special = Object.hasOwn(this.specialCommands, claimed.buttonId) ? this.specialCommands[claimed.buttonId] : undefined;
+          if (special) {
             try {
-              await obsService.assertYouTubeBroadcastReady();
-              const status = await obsService.request<{ outputActive: boolean }>('GetStreamStatus');
-              if (!status.outputActive) await obsService.request('StartStream');
-              result = { success: true, completedSteps: 1, totalSteps: 1, errors: [] };
-            } catch (error) {
-              result = { success: false, completedSteps: 0, totalSteps: 1, errors: [error instanceof Error ? error.message : String(error)] };
-            }
-          } else if (claimed.buttonId === '__over_break__' && claimed.matchId) {
-            try {
-              await startOverBreak(this.db!, this.basePath, claimed.matchId, config);
-              result = { success: true, completedSteps: 1, totalSteps: 1, errors: [] };
-            } catch (error) {
-              result = { success: false, completedSteps: 0, totalSteps: 1, errors: [error instanceof Error ? error.message : String(error)] };
-            }
-          } else if (claimed.buttonId === '__highlight_play__' && claimed.matchId && claimed.highlightSelection) {
-            try {
-              await obsHighlightService.play(this.basePath, claimed.matchId, claimed.highlightSelection, config);
+              await special(claimed, config);
               result = { success: true, completedSteps: 1, totalSteps: 1, errors: [] };
             } catch (error) {
               result = { success: false, completedSteps: 0, totalSteps: 1, errors: [error instanceof Error ? error.message : String(error)] };

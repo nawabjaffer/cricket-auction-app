@@ -98,6 +98,9 @@
   "database": {
     "rules": "database.rules.json"
   },
+  "storage": {
+    "rules": "storage.rules"
+  },
   "emulators": {
     "database": {
       "host": "0.0.0.0",

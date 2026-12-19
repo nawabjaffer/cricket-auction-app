@@ -98,6 +98,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/:gameType/scorer/camera/admin" element={<GameScorerPage route="camera-admin" />} />
             <Route path="/:gameType/scorer/camera/host" element={<GameScorerPage route="camera-host" />} />
             <Route path="/:gameType/scorer/obs-dock" element={<GameScorerPage route="obs-dock" />} />
+            <Route path="/:gameType/scorer/obs-interruption" element={<GameScorerPage route="obs-interruption" />} />
             <Route path="/:gameType/scorer/live-question" element={<GameScorerPage route="live-question" />} />
             <Route path="/:gameType/scorer/live-chat" element={<GameScorerPage route="live-chat" />} />
             <Route path="/:gameType/scorer/designer" element={<GameScorerPage route="designer" />} />
@@ -137,6 +138,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/:tenantSlug/:gameType/scorer/camera/admin" element={<TenantGate><GameScorerPage route="camera-admin" /></TenantGate>} />
             <Route path="/:tenantSlug/:gameType/scorer/camera/host" element={<TenantGate><GameScorerPage route="camera-host" /></TenantGate>} />
             <Route path="/:tenantSlug/:gameType/scorer/obs-dock" element={<TenantGate><GameScorerPage route="obs-dock" /></TenantGate>} />
+            <Route path="/:tenantSlug/:gameType/scorer/obs-interruption" element={<TenantGate><GameScorerPage route="obs-interruption" /></TenantGate>} />
             <Route path="/:tenantSlug/:gameType/scorer/live-question" element={<TenantGate><GameScorerPage route="live-question" /></TenantGate>} />
             <Route path="/:tenantSlug/:gameType/scorer/live-chat" element={<TenantGate><GameScorerPage route="live-chat" /></TenantGate>} />
             <Route path="/:tenantSlug/:gameType/scorer/designer" element={<TenantGate><GameScorerPage route="designer" /></TenantGate>} />

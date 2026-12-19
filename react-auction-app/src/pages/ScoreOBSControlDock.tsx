@@ -12,6 +12,8 @@ import { HighlightSettings } from '../components/HighlightSettings';
 import { HighlightPlaylistControls } from '../components/HighlightPlaylistControls';
 import { obsHighlightService } from '../services/scoring/obsHighlightService';
 import { watchOverBreaks } from '../services/scoring/obsOverBreakService';
+import { obsInterruptionService } from '../services/scoring/obsInterruptionService';
+import { useHighlightManagementConfig } from '../hooks/useHighlightManagementConfig';
 import { scoringService } from '../services/scoring';
 import { initializeSharedOBSProfileService, sharedOBSProfileService } from '../services/sharedOBSProfileService';
 import { realtimeSync } from '../services/realtimeSync';
@@ -130,6 +132,7 @@ export default function ScoreOBSControlDock() {
   const [obsStatus, setObsStatus] = useState<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
   const [obsConnecting, setObsConnecting] = useState(false);
   const [replayConfig, setReplayConfig] = useState<OBSReplayConfig>({ buttons: [] });
+  const highlightManagement = useHighlightManagementConfig();
   const [drsReviewOpen, setDrsReviewOpen] = useState(false);
   const drsReviewRef = useRef(false);
   drsReviewRef.current = drsReviewOpen;
@@ -479,9 +482,21 @@ export default function ScoreOBSControlDock() {
 
   useEffect(() => {
     const db = realtimeSync.getDatabase();
-    if (!db || !selectedMatchId || obsStatus !== 'connected') return;
-    return obsHighlightService.watchCaptures(db, tenantPath('scoring'), selectedMatchId, replayConfig, showFeedback);
-  }, [selectedMatchId, obsStatus, replayConfig, showFeedback]);
+    if (!db || !selectedMatchId || obsStatus !== 'connected' || !highlightManagement) return;
+    return obsHighlightService.watchCaptures(db, tenantPath('scoring'), selectedMatchId, replayConfig, showFeedback, highlightManagement);
+  }, [selectedMatchId, obsStatus, replayConfig, showFeedback, highlightManagement]);
+
+  useEffect(() => {
+    const db = realtimeSync.getDatabase();
+    if (!db || obsStatus !== 'connected' || !highlightManagement) return;
+    return obsHighlightService.watchUploadStatus(db, tenantPath('scoring'), highlightManagement, showFeedback, selectedMatchId);
+  }, [obsStatus, showFeedback, highlightManagement, selectedMatchId]);
+
+  useEffect(() => {
+    const db = realtimeSync.getDatabase();
+    if (!db || !selectedMatchId || obsStatus !== 'connected' || !highlightManagement) return;
+    return obsInterruptionService.watch(db, tenantPath('scoring'), selectedMatchId, replayConfig, highlightManagement, showFeedback);
+  }, [selectedMatchId, obsStatus, replayConfig, showFeedback, highlightManagement]);
 
   useEffect(() => {
     const db = realtimeSync.getDatabase();

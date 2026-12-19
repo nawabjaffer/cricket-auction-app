@@ -3,6 +3,8 @@
 // Ball-by-ball scoring, live scorecard, OBS overlay, career stats
 // ============================================================================
 
+import type { HighlightPlaylistKind, HighlightStorageState } from './highlights';
+
 // ── Scoring Provider ──
 
 export type ScoringProvider = 'cricheroes' | 'cricbuzz' | 'manual' | 'custom';
@@ -971,8 +973,9 @@ export interface OBSReplayConfig {
 }
 
 export interface HighlightSelection {
-  kind: 'player' | 'batting' | 'bowling' | 'best_catches' | 'best_fielding';
+  kind: HighlightPlaylistKind;
   playerId?: string;
+  /** 0 selects every innings. */
   innings: number;
 }
 
@@ -994,6 +997,7 @@ export interface HighlightCapture {
   timestamp: number;
   status: 'pending' | 'running' | 'saved' | 'error';
   error?: string;
+  storage?: HighlightStorageState;
 }
 
 // Replay Trigger (written to RTDB for overlay/dock to consume)

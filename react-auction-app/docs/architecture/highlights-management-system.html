@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Highlights Management System — Architecture</title>
+<style>
+  :root { --bg: #0b1120; --card: #111a2e; --line: #26324d; --text: #e2e8f0; --muted: #94a3b8; --accent: #facc15;
+    --ui: #38bdf8; --domain: #a78bfa; --infra: #34d399; --obs: #fb923c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
+  header, main { max-width: 1240px; margin: 0 auto; padding: 24px; }
+  h1 { margin: 0 0 4px; font-size: 30px; } h2 { margin: 40px 0 12px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  p.lead { color: var(--muted); margin: 0; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  nav.toc a { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); text-decoration: none; }
+  a { color: var(--ui); } a:hover { color: var(--accent); }
+  .layers { display: grid; gap: 14px; }
+  .layer { border: 1px solid var(--line); border-left: 6px solid var(--c); border-radius: 12px; background: var(--card); padding: 14px 16px; }
+  .layer h3 { margin: 0 0 10px; color: var(--c); font-size: 16px; text-transform: uppercase; letter-spacing: .05em; }
+  .boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .box { display: block; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: #0d1528; }
+  .box:hover { border-color: var(--c); }
+  .box > a { font-weight: 700; color: var(--c); text-decoration: none; } .box p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .arrow { text-align: center; color: var(--muted); font-size: 13px; }
+  svg { width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  svg a text { fill: var(--text); } svg a:hover rect { stroke: var(--accent); stroke-width: 2.5; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--accent); font-weight: 600; }
+  code { background: #0d1528; padding: 1px 6px; border-radius: 6px; color: #fde68a; }
+  li { margin: 4px 0; }
+  .note { border-left: 4px solid var(--accent); background: var(--card); padding: 10px 14px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Highlights Management System (HMS)</h1>
+  <p class="lead">Capture, store (OBS-host library and private cloud storage: Google Storage or any S3-compatible endpoint), curate and broadcast cricket highlights, including rain/interruption packages with franchise intros and a live match marquee. Click any box or file name to open its source.</p>
+  <nav class="toc">
+    <a href="#overview">Component diagram</a><a href="#layers">Layers</a><a href="#capture">Capture flow</a>
+    <a href="#interruption">Interruption flow</a><a href="#data">Data model</a><a href="#patterns">SOLID &amp; patterns</a>
+    <a href="#tests">Tests</a><a href="#ops">Operations &amp; security</a><a href="#security">Cloud security</a>
+  </nav>
+</header>
+<main>
+
+<h2 id="overview">Component diagram</h2>
+<svg viewBox="0 0 1200 570" role="img" aria-label="HMS component diagram">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker></defs>
+  <g font-size="13" font-family="system-ui">
+    <text x="20" y="28" fill="#38bdf8" font-weight="700">BROWSER UI</text>
+    <a href="../../src/components/HighlightManagementPanel.tsx"><rect x="20" y="40" width="220" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="32" y="64">HighlightManagementPanel</text><text x="32" y="84" fill="#94a3b8">Admin: storage, intros, library</text></a>
+    <a href="../../src/components/HighlightPlaylistControls.tsx"><rect x="260" y="40" width="220" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="272" y="64">HighlightPlaylistControls</text><text x="272" y="84" fill="#94a3b8">Scorer/dock playlists</text></a>
+    <a href="../../src/pages/ScoreOBSControlDock.tsx"><rect x="500" y="40" width="220" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="512" y="64">ScoreOBSControlDock</text><text x="512" y="84" fill="#94a3b8">Watchers + relay executor</text></a>
+    <a href="../../src/pages/ScoreOBSInterruptionPage.tsx"><rect x="740" y="40" width="220" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="752" y="64">ScoreOBSInterruptionPage</text><text x="752" y="84" fill="#94a3b8">Logo intro + marquee</text></a>
+    <a href="../../src/pages/ScoringAdminPage.tsx"><rect x="980" y="40" width="200" height="56" rx="10" fill="#0d1528" stroke="#38bdf8"/><text x="992" y="64">ScoringAdminPage</text><text x="992" y="84" fill="#94a3b8">Highlights tab, Match Setup</text></a>
+
+    <text x="20" y="148" fill="#a78bfa" font-weight="700">SERVICES (FACADES / ORCHESTRATION)</text>
+    <a href="../../src/services/scoring/obsHighlightService.ts"><rect x="20" y="160" width="270" height="56" rx="10" fill="#0d1528" stroke="#a78bfa"/><text x="32" y="184">obsHighlightService</text><text x="32" y="204" fill="#94a3b8">Capture, play, sync, retention</text></a>
+    <a href="../../src/services/scoring/obsInterruptionService.ts"><rect x="310" y="160" width="270" height="56" rx="10" fill="#0d1528" stroke="#a78bfa"/><text x="322" y="184">obsInterruptionService</text><text x="322" y="204" fill="#94a3b8">start / stop / watch (observer)</text></a>
+    <a href="../../src/services/scoring/obsReplaySourceService.ts"><rect x="600" y="160" width="270" height="56" rx="10" fill="#0d1528" stroke="#a78bfa"/><text x="612" y="184">obsReplaySourceService</text><text x="612" y="204" fill="#94a3b8">Relay command registry</text></a>
+    <a href="../../src/services/obsStreamingPresetService.ts"><rect x="890" y="160" width="290" height="56" rx="10" fill="#0d1528" stroke="#a78bfa"/><text x="902" y="184">obsStreamingPresetService</text><text x="902" y="204" fill="#94a3b8">Match Setup: scenes and sources</text></a>
+
+    <text x="20" y="268" fill="#a78bfa" font-weight="700">HMS DOMAIN (src/services/highlights)</text>
+    <a href="../../src/services/highlights/playlistStrategies.ts"><rect x="20" y="280" width="220" height="56" rx="10" fill="#0d1528" stroke="#a78bfa"/><text x="32" y="304">playlistStrategies</text><text x="32" y="324" fill="#94a3b8">Strategy + Composite</text></a>
+    <a href="../../src/services/highlights/storageProviders.ts"><rect x="260" y="280" width="220" height="56" rx="10" fill="#0d1528" stroke="#a78bfa"/><text x="272" y="304">storageProviders</text><text x="272" y="324" fill="#94a3b8">Local / Cloud / Composite</text></a>
+    <a href="../../src/services/highlights/highlightConfig.ts"><rect x="500" y="280" width="220" height="56" rx="10" fill="#0d1528" stroke="#a78bfa"/><text x="512" y="304">highlightConfig</text><text x="512" y="324" fill="#94a3b8">Defaults, normalize, validate</text></a>
+    <a href="../../src/services/highlights/interruptionMarquee.ts"><rect x="740" y="280" width="220" height="56" rx="10" fill="#0d1528" stroke="#a78bfa"/><text x="752" y="304">interruptionMarquee</text><text x="752" y="324" fill="#94a3b8">Marquee + logo view model</text></a>
+    <a href="../../src/types/highlights.ts"><rect x="980" y="280" width="200" height="56" rx="10" fill="#0d1528" stroke="#a78bfa"/><text x="992" y="304">types/highlights</text><text x="992" y="324" fill="#94a3b8">Domain contracts</text></a>
+
+    <text x="20" y="388" fill="#34d399" font-weight="700">INFRASTRUCTURE ADAPTERS</text>
+    <a href="../../src/services/highlights/highlightRepository.ts"><rect x="20" y="400" width="340" height="56" rx="10" fill="#0d1528" stroke="#34d399"/><text x="32" y="424">HighlightRepository</text><text x="32" y="444" fill="#94a3b8">Only owner of HMS RTDB paths</text></a>
+    <a href="../../src/services/highlights/obsHelperChannel.ts"><rect x="380" y="400" width="340" height="56" rx="10" fill="#0d1528" stroke="#34d399"/><text x="392" y="424">ObsHelperChannel</text><text x="392" y="444" fill="#94a3b8">Request/ack over hidden OBS text source</text></a>
+    <a href="../../src/hooks/useHighlightManagementConfig.ts"><rect x="740" y="400" width="440" height="56" rx="10" fill="#0d1528" stroke="#34d399"/><text x="752" y="424">useHighlightManagementConfig</text><text x="752" y="444" fill="#94a3b8">Live tenant config hook (admin + dock)</text></a>
+
+    <text x="20" y="500" fill="#fb923c" font-weight="700">EXTERNAL</text>
+    <rect x="20" y="512" width="340" height="40" rx="10" fill="#0d1528" stroke="#f472b6"/><text x="32" y="537" fill="#e2e8f0">Firebase RTDB (tenant scoring namespace)</text>
+    <a href="../../public/assets/obs-super-movements.py"><rect x="380" y="512" width="340" height="40" rx="10" fill="#0d1528" stroke="#fb923c"/><text x="392" y="537">OBS host helper: obs-super-movements.py</text></a>
+    <rect x="740" y="512" width="440" height="40" rx="10" fill="#0d1528" stroke="#f472b6"/><text x="752" y="537" fill="#e2e8f0">Private cloud bucket (highlights/**) + OBS scenes</text>
+  </g>
+  <g stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#ar)">
+    <path d="M610 96 V160"/><path d="M130 96 V160"/><path d="M370 96 L640 160"/><path d="M850 96 V280"/>
+    <path d="M155 216 V280"/><path d="M445 216 V280"/><path d="M445 216 L190 400"/><path d="M155 216 L550 400"/>
+    <path d="M190 456 V512"/><path d="M550 456 V512"/><path d="M720 532 H740"/>
+  </g>
+</svg>
+
+<h2 id="layers">Layers and files</h2>
+<div class="layers">
+  <section class="layer" style="--c: var(--ui)"><h3>UI (presentation only)</h3><div class="boxes">
+    <div class="box"><a href="../../src/components/HighlightManagementPanel.tsx">HighlightManagementPanel.tsx</a><p>Admin tab for storage location (local, both, cloud), credential type, endpoint, bucket, region, profile, playback mode, prefix and retention; the <b>Cloud credentials</b> section that installs API keys on the OBS computer; interruption scene, playlists and marquee; per-franchise intro video, logo, colours and animation; and the library with storage status, upload retry and retention.</p></div>
+    <div class="box"><a href="../../src/components/HighlightPlaylistControls.tsx">HighlightPlaylistControls.tsx</a><p>Playlist picker generated from the strategy catalogue, including all innings. Also provides InBetweenOver, interruption start/stop and fielding tags.</p></div>
+    <div class="box"><a href="../../src/pages/ScoreOBSInterruptionPage.tsx">ScoreOBSInterruptionPage.tsx</a><p>Transparent OBS browser source at <code>/cricket/scorer/obs-interruption</code>. It shows the animated franchise logo screen and a scrolling marquee.</p></div>
+    <div class="box"><a href="../../src/pages/ScoreOBSInterruptionPage.css">ScoreOBSInterruptionPage.css</a><p>Zoom, spin, pulse and sweep animations, the marquee, and a reduced-motion fallback.</p></div>
+    <div class="box"><a href="../../src/pages/ScoreOBSControlDock.tsx">ScoreOBSControlDock.tsx</a><p>Starts the capture and interruption watchers with the live HMS config.</p></div>
+    <div class="box"><a href="../../src/pages/ScoringAdminPage.tsx">ScoringAdminPage.tsx</a><p>Highlights tab and Match Setup options for the interruption scene.</p></div>
+    <div class="box"><a href="../../src/pages/scorerPages.tsx">scorerPages.tsx</a><p>Route registry entry <code>obs-interruption</code>, wired in <a href="../../src/main.tsx">main.tsx</a> and <a href="../../src/pages/GameScorerPage.tsx">GameScorerPage.tsx</a>.</p></div>
+  </div></section>
+  <div class="arrow">▼ UI calls facades only</div>
+  <section class="layer" style="--c: var(--domain)"><h3>Application services and domain</h3><div class="boxes">
+    <div class="box"><a href="../../src/services/scoring/obsHighlightService.ts">obsHighlightService.ts</a><p>Facade for <code>watchCaptures</code>, <code>watchUploadStatus</code>, <code>play</code>, <code>playCaptures</code>, <code>retryCloudSync</code>, <code>applyCloudRetention</code> and <code>markFielding</code>. It uses one serial queue for the helper.</p></div>
+    <div class="box"><a href="../../src/services/scoring/obsInterruptionService.ts">obsInterruptionService.ts</a><p>Builds the package, writes the show state, plays the intro and clips, and auto-starts or stops on <code>setup/interruption</code>.</p></div>
+    <div class="box"><a href="../../src/services/scoring/obsReplaySourceService.ts">obsReplaySourceService.ts</a><p>Relay command registry for <code>__highlight_play__</code>, <code>__interruption_start__</code>, <code>__interruption_stop__</code>, <code>__highlight_sync__</code>, <code>__highlight_retention__</code> and <code>__over_break__</code>, plus <code>executeRelayCommand</code>.</p></div>
+    <div class="box"><a href="../../src/services/obsStreamingPresetService.ts">obsStreamingPresetService.ts</a><p>Match Setup creates the interruption scene, <code>Cricket Franchise Intro</code>, the stats source and <code>Cricket Interruption Overlay</code>.</p></div>
+    <div class="box"><a href="../../src/services/highlights/playlistStrategies.ts">playlistStrategies.ts</a><p>Single source of playlist selection: player, batting, bowling, best catches, best fielding, best spells and match.</p></div>
+    <div class="box"><a href="../../src/services/highlights/storageProviders.ts">storageProviders.ts</a><p>Local and Google Cloud providers, the <code>HighlightStorage</code> composite and the <code>createHighlightStorage</code> factory. Cloud playback is a <code>cloudPath</code>; the host signs it.</p></div>
+    <div class="box"><a href="../../src/services/highlights/cloudCredentials.ts">cloudCredentials.ts</a><p><code>CloudCredentialService</code> validates a service-account JSON key or HMAC access key (<code>buildCredentialRequest</code>) and sends it once, as a <code>credentials</code> helper operation, only when <code>isPrivateChannel()</code> is true. It returns the helper status and fingerprint, never the secret.</p></div>
+    <div class="box"><a href="../../src/services/obsService.ts">obsService.ts</a><p>OBS WebSocket client. <code>isPrivateChannel()</code> is true only for <code>wss://</code> or loopback connections, which gates secret delivery.</p></div>
+    <div class="box"><a href="../../src/services/highlights/uploadStatusSync.ts">uploadStatusSync.ts</a><p><code>HelperUploadStatusSync</code> validates helper upload events, de-duplicates them and applies them in order; <code>cloudUploadProblem</code> reports missing host credentials and bucket, profile, endpoint or credential-type mismatches.</p></div>
+    <div class="box"><a href="../../src/services/highlights/highlightConfig.ts">highlightConfig.ts</a><p>Defaults, normalization of partial or legacy data (cloud prefix forced under <code>highlights/</code>; <code>normalizeStorageEndpoint</code> mirrors the helper's https-only endpoint rule), and operator-facing validation.</p></div>
+    <div class="box"><a href="../../src/services/highlights/interruptionMarquee.ts">interruptionMarquee.ts</a><p>Pure marquee builder and the logo-screen visibility rule.</p></div>
+    <div class="box"><a href="../../src/types/highlights.ts">types/highlights.ts</a><p>Contracts for config, storage state and show state. The capture type is in <a href="../../src/types/scoring.ts">types/scoring.ts</a>.</p></div>
+  </div></section>
+  <div class="arrow">▼ Domain depends on abstractions</div>
+  <section class="layer" style="--c: var(--infra)"><h3>Infrastructure</h3><div class="boxes">
+    <div class="box"><a href="../../src/services/highlights/highlightRepository.ts">highlightRepository.ts</a><p>RTDB repository for config, captures, transactions, sequence-guarded storage state (<code>applyHelperEvent</code>, <code>mergeHelperEvent</code>), show state, and interruption and match subscriptions.</p></div>
+    <div class="box"><a href="../../src/services/highlights/obsHelperChannel.ts">obsHelperChannel.ts</a><p>Readiness, busy and heartbeat checks, request IDs, Replay Buffer saves, polling, abort and failure release over an injected <code>OBSTransport</code>. Failure release strips <code>SECRET_KEYS</code> so an unanswered credential request never stays in the source.</p></div>
+    <div class="box"><a href="../../src/hooks/useHighlightManagementConfig.ts">useHighlightManagementConfig.ts</a><p>Shared React hook. It returns null until the first snapshot, so watchers never start with stale defaults.</p></div>
+    <div class="box"><a href="../../src/services/firebaseStorageService.ts">firebaseStorageService.ts</a><p>Reused for franchise intro uploads only (public media outside <code>highlights/</code>).</p></div>
+    <div class="box"><a href="../../storage.rules">storage.rules</a><p>Denies all client access to <code>highlights/**</code>; other paths keep their existing access.</p></div>
+    <div class="box"><a href="../../database.rules.json">database.rules.json</a><p>Validates <code>highlightCaptures/*/storage/{local|cloud}</code>: known statuses, bounded fields and cloud paths under <code>highlights/</code>.</p></div>
+  </div></section>
+  <div class="arrow">▼ OBS WebSocket / HTTPS</div>
+  <section class="layer" style="--c: var(--obs)"><h3>OBS host</h3><div class="boxes">
+    <div class="box"><a href="../../public/assets/obs-super-movements.py">obs-super-movements.py</a><p><code>copy_highlight</code> (library and manifest), credential providers <code>GoogleStorageAuth</code> (service account, JSON API + V4 signing) and <code>HmacStorageAuth</code> (S3-compatible SigV4, verified against botocore) behind <code>cloud_upload</code>, <code>cloud_delete</code> and <code>signed_url</code>; the admin credential store (<code>store_credentials</code>, <code>remove_credentials</code>, <code>load_stored_credentials</code>, <code>handle_credentials</code>) in <code>&lt;OBS config&gt;/cricket-hms/credentials</code>; the <code>upload_asset</code> worker (retries, cloud-only delete after confirmation); the auto-sync cache (<code>queue_cache</code>, <code>download_cached_clip</code>), the upload log published in the heartbeat, <code>delete_cloud_objects</code> (retention), <code>sync_uploads</code>, <code>resolve_media</code> (local file, then a V4 <code>signed_url</code>), intro phase, centred segment, loop and recovery.</p></div>
+  </div></section>
+</div>
+
+<h2 id="capture">Capture and storage flow</h2>
+<ol>
+  <li>Manual scoring writes a <code>pending</code> capture to <code>matches/{id}/highlightCaptures/{deliveryId}</code>. The scorer can flag a brilliant catch.</li>
+  <li><a href="../../src/services/scoring/obsHighlightService.ts">watchCaptures</a> claims it with a transaction (<code>running</code>). <a href="../../src/services/highlights/obsHelperChannel.ts">ObsHelperChannel.send</a> then arms the helper with instructions from <a href="../../src/services/highlights/storageProviders.ts">HighlightStorage.captureInstructions</a> and triggers <code>SaveReplayBuffer</code>.</li>
+  <li>The helper copies the exact file to <code>Players/&lt;player&gt;</code>, <code>Wickets</code>, <code>Best Fielding</code> or the <code>Best Catches</code> hard link. It updates the manifest and queues an upload when cloud storage is enabled.</li>
+  <li>The browser marks the capture <code>saved</code>. The upload worker publishes sequence-numbered events (<code>queued</code>, <code>uploading</code>, <code>uploaded</code> or <code>error</code>; in cloud-only mode also <code>local = deleted</code>) in the helper control source. The dock's <a href="../../src/services/scoring/obsHighlightService.ts">watchUploadStatus</a> polls them every 2 s and <a href="../../src/services/highlights/uploadStatusSync.ts">HelperUploadStatusSync</a> applies them to <code>storage</code> with transactions that ignore older sequences.</li>
+  <li>Playback uses <a href="../../src/services/highlights/playlistStrategies.ts">buildPlaylist</a> and then <a href="../../src/services/scoring/obsHighlightService.ts">toPlaybackEntries</a> to produce <code>{id, stats, path?, cloudPath?}</code> entries. The helper prefers the host file and otherwise streams the private object through a 6-hour signed URL generated on the OBS computer.</li>
+</ol>
+
+<h2 id="interruption">Rain / interruption flow</h2>
+<p>Cloud playback uses the same <a href="../../src/services/highlights/storageProviders.ts">storage providers</a>
+  for scorer playlists and interruption shows. In auto-sync mode the dock sends uploaded clips for its selected match
+  to the <a href="../../public/assets/obs-super-movements.py">OBS host cache worker</a>. It writes verified complete
+  downloads atomically under the match library's <code>Cloud Cache</code>. Remote-only sends only cloud object paths
+  and plays them through OBS Media Source network buffering, bypassing the cache and local recordings.</p>
+<ol>
+  <li>The scorer marks the match delayed, postponed or abandoned, which writes <code>setup/interruption</code>.</li>
+  <li>The dock's <a href="../../src/services/scoring/obsInterruptionService.ts">obsInterruptionService.watch</a> receives the change and runs <code>start</code> once per <code>updatedAt</code>.</li>
+  <li><code>start</code> calls <a href="../../src/services/highlights/playlistStrategies.ts">buildInterruptionPackage</a> to combine the configured playlists without duplicates. It writes <code>interruptionShow</code> and sends a looping <code>play</code> with the batting franchise intro.</li>
+  <li>OBS switches to the interruption scene. The helper plays the intro video, or waits <code>introSeconds</code> while <a href="../../src/pages/ScoreOBSInterruptionPage.tsx">the overlay</a> animates the logo. It then plays clips at 100% speed.</li>
+  <li>The marquee from <a href="../../src/services/highlights/interruptionMarquee.ts">buildInterruptionMarquee</a> updates live from the score.</li>
+  <li>On resume, <code>stop</code> returns to Live only if the interruption scene is still on air, then clears the show. The helper ends playback when the scene changes.</li>
+</ol>
+
+<h2 id="credentials">Credential delivery flow</h2>
+<ol>
+  <li>The admin opens <a href="../../src/components/HighlightManagementPanel.tsx">HighlightManagementPanel</a> on the OBS computer and connects the OBS WebSocket tab to <code>localhost</code> (or <code>wss://</code>).</li>
+  <li><a href="../../src/services/highlights/cloudCredentials.ts">CloudCredentialService.install</a> validates the key, checks <a href="../../src/services/obsService.ts">obsService.isPrivateChannel</a>, and sends <code>{operation: "credentials", credentialRequest}</code> through <a href="../../src/services/highlights/obsHelperChannel.ts">ObsHelperChannel</a>. Nothing is written to RTDB, the relay or local storage.</li>
+  <li>On its next tick, <a href="../../public/assets/obs-super-movements.py">tick</a> pops <code>credentialRequest</code> before any other work. <code>handle_credentials</code> validates it, writes <code>&lt;profile&gt;.json</code> with mode 0600 and an <code>active.json</code> marker, and replaces <code>cloud_auth</code>. <code>write_control</code> then rewrites the source without the secret.</li>
+  <li>The helper heartbeat publishes <code>cloudUpload</code> (provider, endpoint, bucket, profile, identity, fingerprint, source). The admin and dock use <code>cloudUploadProblem</code> to flag mismatches with the saved settings.</li>
+  <li>At script load, stored admin credentials take precedence over the OBS script properties. <b>Remove from OBS</b> deletes the file and falls back to them.</li>
+</ol>
+
+<h2 id="data">Data model (tenant-scoped under <code>tenants/{t}/scoring</code>)</h2>
+<table>
+  <tr><th>Path</th><th>Writer</th><th>Contents</th></tr>
+  <tr><td><code>overlayConfig/highlightManagement</code></td><td>Admin panel</td><td><code>HighlightManagementConfig</code>: storage, interruption and franchiseIntros</td></tr>
+  <tr><td><code>matches/{id}/highlightCaptures/{captureId}</code></td><td>Scorer, dock</td><td><code>HighlightCapture</code>: type, innings, player, bowler, dismissal, brilliant flags and status</td></tr>
+  <tr><td><code>…/highlightCaptures/{captureId}/storage</code></td><td>Dock (including helper events relayed by the dock)</td><td><code>{local, cloud}</code>: status, path, error, updatedAt and seq (validated by <a href="../../database.rules.json">database.rules.json</a>)</td></tr>
+  <tr><td><code>matches/{id}/interruptionShow</code></td><td>Interruption service</td><td><code>InterruptionShowState</code>, read by the overlay</td></tr>
+  <tr><td>Storage <code>highlights/&lt;prefix&gt;/tenants/{t}/scoring/{match}/&lt;category&gt;/&lt;file&gt;</code></td><td>OBS helper (service account)</td><td>Private clip bytes. No download tokens are stored; playback uses short-lived signed URLs.</td></tr>
+  <tr><td>Storage <code>tenants/{t}/scoring/highlights/intros/*</code></td><td>Admin panel</td><td>Franchise intro videos and logos</td></tr>
+</table>
+
+<h2 id="patterns">SOLID and design patterns</h2>
+<table>
+  <tr><th>Pattern / principle</th><th>Where</th><th>Benefit</th></tr>
+  <tr><td>Strategy + registry (OCP)</td><td><a href="../../src/services/highlights/playlistStrategies.ts">playlistStrategies.ts</a></td><td>A new playlist is one registry entry. UI options, admin package choices and the helper need no changes.</td></tr>
+  <tr><td>Composite</td><td><a href="../../src/services/highlights/storageProviders.ts">HighlightStorage</a>, <code>buildInterruptionPackage</code></td><td>Callers do not branch on local versus cloud storage or on package contents.</td></tr>
+  <tr><td>Factory</td><td><code>createHighlightStorage</code></td><td>Provider selection, including cloud-only staging, lives in one place.</td></tr>
+  <tr><td>Repository (SRP)</td><td><a href="../../src/services/highlights/highlightRepository.ts">HighlightRepository</a></td><td>It is the only owner of RTDB paths and serialization.</td></tr>
+  <tr><td>Facade</td><td><a href="../../src/services/scoring/obsHighlightService.ts">obsHighlightService</a></td><td>The UI, relay and interruption service share a small API.</td></tr>
+  <tr><td>Observer</td><td><code>obsInterruptionService.watch</code>, <code>watchCaptures</code></td><td>OBS reacts to scorer state without extra operator steps.</td></tr>
+  <tr><td>Command registry</td><td><a href="../../src/services/scoring/obsReplaySourceService.ts">specialCommands</a></td><td>Relay buttons are data instead of an if/else chain.</td></tr>
+  <tr><td>Adapter + validation boundary</td><td><a href="../../src/services/highlights/uploadStatusSync.ts">HelperUploadStatusSync</a></td><td>Untrusted helper output is validated once before any database write.</td></tr>
+  <tr><td>Dependency inversion</td><td><a href="../../src/services/highlights/obsHelperChannel.ts">OBSTransport</a></td><td>The channel is tested with a fake transport and reused by Super Movements.</td></tr>
+  <tr><td>Strategy (credential providers)</td><td><a href="../../public/assets/obs-super-movements.py">GoogleStorageAuth / HmacStorageAuth</a></td><td>Upload, delete, signed-URL playback, auto-sync and retention work unchanged for Google, S3, R2 and MinIO. A new provider is one class plus <code>build_auth</code>.</td></tr>
+  <tr><td>Single source of truth</td><td>TypeScript selects; Python resolves and plays</td><td>Duplicated Python playlist filtering was removed.</td></tr>
+</table>
+
+<h2 id="tests">Tests</h2>
+<ul>
+  <li><a href="../../src/__tests__/highlightsManagement.test.ts">highlightsManagement.test.ts</a>: config, best spells, filters, packages, storage providers, cloud prefix normalisation, helper upload-status sync (ordering, de-duplication, unsafe keys, sequence guard), endpoint and credential-type mismatches, credential payloads, the private-channel gate, secret scrubbing on helper timeout, marquee, logo visibility and the helper channel.</li>
+  <li><a href="../../src/__tests__/obsInterruption.test.ts">obsInterruption.test.ts</a>: intro and package playback, the no-clips logo screen, rollback, safe stop, auto-start and resume.</li>
+  <li><a href="../../src/__tests__/obsHighlights.test.ts">obsHighlights.test.ts</a>: idempotent capture claims, failure release, stale captures, playback entries and helper-run cloud retention.</li>
+  <li><a href="../../scripts/test-obs-super-movements.py">test-obs-super-movements.py</a>: library scoping, local and signed-URL media resolution, object-path confinement, credential checks, V4 signing, authorised upload and cloud-only delete, refused and rejected uploads, retention, sync, segments, loop, intro and Go Live. Also covers endpoint normalization, SigV4 header and presigned vectors, HMAC upload/delete at a custom endpoint, custom Google endpoints, the owner-only credential store with fallback, and tick-time secret scrubbing. The V4 signer was verified against <code>google-cloud-storage</code> and SigV4 against botocore.</li>
+</ul>
+
+<h2 id="ops">Operations and security</h2>
+<div class="note">
+  <p>The browser cannot read OBS-host files, so uploads run on the OBS computer. Deploy rules with <code>npm run deploy:rules</code> and <code>npm run deploy:storage-rules</code>.</p>
+</div>
+<h2 id="security">Cloud security model</h2>
+<div class="note">
+  <ul>
+    <li><b>Credential stays on the host.</b> API keys entered in the admin page go only over a private OBS WebSocket (<code>wss://</code> or loopback) to the helper. The helper stores them as owner-only files under the OBS config folder and scrubs them from the control source within one tick. The database and relay hold only non-secret settings (provider, endpoint, region, bucket, profile). OBS script properties remain a fallback for a service-account key path.</li>
+    <li><b>Safe endpoints.</b> Endpoints must be <code>https://</code> with no embedded credentials, query or fragment (validated in TypeScript and Python). The helper refuses requests whose endpoint, credential type, bucket or profile differs from the stored credential.</li>
+    <li><b>Private archive.</b> <a href="../../storage.rules">storage.rules</a> denies client reads and writes under <code>highlights/**</code>. Only the host credential (a service account with IAM <i>Storage Object Admin</i>, or an HMAC key scoped to the bucket, ideally limited to the <code>highlights/</code> prefix) can upload, read or delete.</li>
+    <li><b>Confined object paths.</b> <code>validate_object_path</code> keeps every upload, signed URL and delete inside <code>highlights/&hellip;/&lt;tenant namespace&gt;/&lt;match&gt;/</code>. <code>require_cloud</code> refuses buckets the host is not configured for.</li>
+    <li><b>No public URLs.</b> Remote-only playback and auto-sync downloads use signed URLs (Google V4 or SigV4 presigned) valid for 6 hours, generated on the host only when needed.</li>
+    <li><b>The host never writes the database.</b> The dock applies helper events after validation, and <a href="../../database.rules.json">database.rules.json</a> bounds what any client can store under <code>storage</code>.</li>
+    <li><b>Fail safe.</b> Without a valid credential, clips stay on the OBS computer, the capture shows an error and the dock reports it once. Host copies are deleted only after a confirmed upload.</li>
+  </ul>
+  <p>Operator guide: <a href="../guides/broadcast/README.md#highlights-management-system-hms">docs/guides/broadcast/README.md</a>.</p>
+</div>
+</main>
+</body>
+</html>

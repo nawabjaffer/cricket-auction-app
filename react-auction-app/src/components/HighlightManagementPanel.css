@@ -1,0 +1,24 @@
+/* Highlights Management admin panel */
+.hms__intros { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.hms__intro { display: grid; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); }
+.hms__intro-preview { display: grid; place-items: center; height: 120px; border-radius: 10px; background: var(--hms-primary); overflow: hidden; }
+.hms__intro-preview img { max-height: 90px; max-width: 80%; object-fit: contain; }
+.hms__intro-preview span { font-size: 40px; font-weight: 900; color: #fff; }
+.hms__intro-preview--zoom img, .hms__intro-preview--zoom span { animation: hms-tile-zoom 1.2s ease-out both; }
+.hms__intro-preview--spin img, .hms__intro-preview--spin span { animation: hms-tile-spin 1.4s ease-out both; }
+.hms__intro-preview--pulse img, .hms__intro-preview--pulse span { animation: hms-tile-pulse 1.8s ease-in-out infinite; }
+.hms__intro-preview--sweep img, .hms__intro-preview--sweep span { animation: hms-tile-sweep 1.1s ease-out both; }
+.hms__errors { color: #f87171; margin: 8px 0; }
+.hms__table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+.hms__table th, .hms__table td { padding: 6px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); text-align: left; }
+.hms__status { padding: 2px 8px; border-radius: 999px; background: rgba(148, 163, 184, 0.2); }
+.hms__status--saved, .hms__status--uploaded { background: rgba(34, 197, 94, 0.25); }
+.hms__status--queued, .hms__status--uploading, .hms__status--armed, .hms__status--copying { background: rgba(250, 204, 21, 0.25); }
+.hms__status--error, .hms__status--failed { background: rgba(248, 113, 113, 0.3); }
+@keyframes hms-tile-zoom { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes hms-tile-spin { from { transform: rotate(-540deg) scale(0.3); opacity: 0; } to { transform: rotate(0) scale(1); opacity: 1; } }
+@keyframes hms-tile-pulse { 50% { transform: scale(1.06); } }
+@keyframes hms-tile-sweep { from { transform: translateX(-200px); } to { transform: translateX(0); } }
+.hms__credentials { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.hms__credential-status { font-size: 13px; overflow-wrap: anywhere; }
+.hms__secret { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; -webkit-text-security: disc; }

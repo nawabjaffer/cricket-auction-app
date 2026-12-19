@@ -611,6 +611,17 @@ class OBSService {
     return this.config.connectionState === 'connected';
   }
 
+  /** True when the live socket cannot be read on the network: wss:// or a loopback connection on the OBS computer. */
+  isPrivateChannel(): boolean {
+    if (!this.isConnected() || !this.lastSuccessfulUrl) return false;
+    try {
+      const url = new URL(this.lastSuccessfulUrl);
+      return url.protocol === 'wss:' || this.isLoopbackHost(url.hostname.replace(/^\[|\]$/g, ''));
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Get available scenes
    */
