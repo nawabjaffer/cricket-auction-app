@@ -59,6 +59,18 @@ const clamp = (value: unknown, min: number, max: number, fallback: number) => {
   return value !== '' && value !== null && Number.isFinite(number) ? Math.max(min, Math.min(max, Math.round(number))) : fallback;
 };
 
+/** Single source for numeric ranges: normalization clamps to these, validation reports values outside them. */
+export const HIGHLIGHT_NUMBER_LIMITS = {
+  retentionDays: { min: 0, max: 3650, label: 'Cloud retention (days)' },
+  introSeconds: { min: 0, max: 60, label: 'Animated logo screen (seconds)' },
+  segmentSeconds: { min: 0, max: 60, label: 'Seconds per clip' },
+  bestSpellWickets: { min: 1, max: 10, label: 'Best spell wickets' },
+  marqueeSpeedSeconds: { min: 8, max: 120, label: 'Marquee loop (seconds)' },
+} as const;
+export type HighlightNumberField = keyof typeof HIGHLIGHT_NUMBER_LIMITS;
+const limited = (field: HighlightNumberField, value: unknown, fallback: number) =>
+  clamp(value, HIGHLIGHT_NUMBER_LIMITS[field].min, HIGHLIGHT_NUMBER_LIMITS[field].max, fallback);
+
 function normalizeIntro(teamId: string, raw: Partial<FranchiseIntroConfig>): FranchiseIntroConfig {
   return {
     teamId,
@@ -93,7 +105,7 @@ export function normalizeHighlightConfig(raw?: unknown): HighlightManagementConf
         credentialProfile: text(cloud.credentialProfile) || 'default',
         playback: cloud.playback === 'sync' || cloud.playback === 'remote' ? cloud.playback : 'prefer-local',
         pathPrefix: normalizeCloudPrefix(cloud.pathPrefix),
-        retentionDays: clamp(cloud.retentionDays, 0, 3650, 30),
+        retentionDays: limited('retentionDays', cloud.retentionDays, 30),
       },
     },
     interruption: {
@@ -101,12 +113,12 @@ export function normalizeHighlightConfig(raw?: unknown): HighlightManagementConf
       autoStart: interruption.autoStart !== false,
       playlists,
       loop: interruption.loop !== false,
-      introSeconds: clamp(interruption.introSeconds, 0, 60, 6),
-      segmentSeconds: clamp(interruption.segmentSeconds, 0, 60, 5),
-      bestSpellWickets: clamp(interruption.bestSpellWickets, 1, 10, 2),
+      introSeconds: limited('introSeconds', interruption.introSeconds, 6),
+      segmentSeconds: limited('segmentSeconds', interruption.segmentSeconds, 5),
+      bestSpellWickets: limited('bestSpellWickets', interruption.bestSpellWickets, 2),
       marqueeEnabled: interruption.marqueeEnabled !== false,
       marqueeMessage: text(interruption.marqueeMessage),
-      marqueeSpeedSeconds: clamp(interruption.marqueeSpeedSeconds, 8, 120, 28),
+      marqueeSpeedSeconds: limited('marqueeSpeedSeconds', interruption.marqueeSpeedSeconds, 28),
     },
     franchiseIntros: Object.fromEntries(Object.entries(value.franchiseIntros || {})
       .filter(([teamId]) => teamId.trim())
@@ -114,31 +126,54 @@ export function normalizeHighlightConfig(raw?: unknown): HighlightManagementConf
   };
 }
 
-/** Returns operator-facing problems; an empty list means the config is usable. */
-export function validateHighlightConfig(config: HighlightManagementConfig, liveSceneName?: string): string[] {
-  const errors: string[] = [];
-  if (!config.storage.local.enabled && !config.storage.cloud.enabled) errors.push('Enable local storage, cloud storage, or both.');
-  if (config.storage.cloud.enabled && normalizeStorageEndpoint(config.storage.cloud.endpoint) !== config.storage.cloud.endpoint)
-    errors.push('Cloud endpoint must be an https:// URL without credentials, query or fragment.');
-  if (config.storage.cloud.enabled && !/^[a-z0-9-]{1,32}$/.test(config.storage.cloud.region))
-    errors.push('Cloud region may only contain lowercase letters, numbers and hyphens (use "auto" when unsure).');
-  if (config.storage.cloud.enabled && !/^[A-Za-z0-9_-]{1,64}$/.test(config.storage.cloud.credentialProfile))
-    errors.push('OBS credential profile must contain 1–64 letters, numbers, underscores or hyphens.');
-  if (config.storage.cloud.enabled && !/^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$/.test(config.storage.cloud.bucket))
-    errors.push('Enter a valid bucket name.');
-  if (config.storage.cloud.enabled && !/^[A-Za-z0-9 ._()/-]+$/.test(config.storage.cloud.pathPrefix))
-    errors.push('Cloud folder prefix may only contain letters, numbers, spaces, ".", "_", "-", "(", ")" and "/".');
-  if (config.storage.local.libraryDirectory && !/^(\/|[A-Za-z]:[\\/]|\\\\)/.test(config.storage.local.libraryDirectory))
-    errors.push('Local library folder must be an absolute path on the OBS computer.');
-  if (!config.interruption.playlists.length) errors.push('Choose at least one interruption playlist.');
+export type HighlightConfigField = 'storage' | 'endpoint' | 'region' | 'credentialProfile' | 'bucket' | 'pathPrefix'
+  | 'libraryDirectory' | 'playlists' | 'sceneName' | 'franchiseIntros' | HighlightNumberField;
+export interface HighlightConfigIssue { field: HighlightConfigField; message: string }
+
+/** Field-keyed problems so forms can mark the exact input invalid; an empty list means the config is usable. */
+export function highlightConfigIssues(config: HighlightManagementConfig, liveSceneName?: string): HighlightConfigIssue[] {
+  const issues: HighlightConfigIssue[] = [];
+  const add = (field: HighlightConfigField, message: string) => issues.push({ field, message });
+  const { local, cloud } = config.storage;
+  if (!local.enabled && !cloud.enabled) add('storage', 'Enable local storage, cloud storage, or both.');
+  if (cloud.enabled && normalizeStorageEndpoint(cloud.endpoint) !== cloud.endpoint)
+    add('endpoint', 'Cloud endpoint must be an https:// URL without credentials, query or fragment.');
+  if (cloud.enabled && !/^[a-z0-9-]{1,32}$/.test(cloud.region))
+    add('region', 'Cloud region may only contain lowercase letters, numbers and hyphens (use "auto" when unsure).');
+  if (cloud.enabled && !/^[A-Za-z0-9_-]{1,64}$/.test(cloud.credentialProfile))
+    add('credentialProfile', 'OBS credential profile must contain 1–64 letters, numbers, underscores or hyphens.');
+  if (cloud.enabled && !/^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$/.test(cloud.bucket))
+    add('bucket', 'Enter a valid bucket name.');
+  if (cloud.enabled && !/^[A-Za-z0-9 ._()/-]+$/.test(cloud.pathPrefix))
+    add('pathPrefix', 'Cloud folder prefix may only contain letters, numbers, spaces, ".", "_", "-", "(", ")" and "/".');
+  if (local.libraryDirectory && !/^(\/|[A-Za-z]:[\\/]|\\\\)/.test(local.libraryDirectory))
+    add('libraryDirectory', 'Local library folder must be an absolute path on the OBS computer.');
+  if (!config.interruption.playlists.length) add('playlists', 'Choose at least one interruption playlist.');
   if (liveSceneName && config.interruption.sceneName === liveSceneName.trim())
-    errors.push('The interruption scene must be different from the Live scene.');
+    add('sceneName', 'The interruption scene must be different from the Live scene.');
   for (const intro of Object.values(config.franchiseIntros)) {
     for (const url of [intro.videoUrl, intro.logoUrl]) {
-      if (url && !/^https:\/\//i.test(url)) errors.push(`${intro.teamName || intro.teamId}: intro media must use an https:// URL.`);
+      if (url && !/^https:\/\//i.test(url)) add('franchiseIntros', `${intro.teamName || intro.teamId}: intro media must use an https:// URL.`);
     }
   }
-  return errors;
+  const numbers: [HighlightNumberField, number, boolean][] = [
+    ['retentionDays', cloud.retentionDays, cloud.enabled],
+    ['introSeconds', config.interruption.introSeconds, true],
+    ['segmentSeconds', config.interruption.segmentSeconds, true],
+    ['bestSpellWickets', config.interruption.bestSpellWickets, true],
+    ['marqueeSpeedSeconds', config.interruption.marqueeSpeedSeconds, true],
+  ];
+  for (const [field, value, relevant] of numbers) {
+    const { min, max, label } = HIGHLIGHT_NUMBER_LIMITS[field];
+    // Unlike normalization (which clamps stored data), an edited out-of-range or blank value must be fixed before saving.
+    if (relevant && !(Number.isFinite(value) && value >= min && value <= max)) add(field, `${label} must be a number from ${min} to ${max}.`);
+  }
+  return issues;
+}
+
+/** Returns operator-facing problems; an empty list means the config is usable. */
+export function validateHighlightConfig(config: HighlightManagementConfig, liveSceneName?: string): string[] {
+  return highlightConfigIssues(config, liveSceneName).map(issue => issue.message);
 }
 
 /** Key under `overlayConfig` owned by HighlightRepository; whole-overlay saves must never write it. */

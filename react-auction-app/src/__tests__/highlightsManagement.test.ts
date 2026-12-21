@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HighlightCapture, LiveScore, MatchSetup } from '../types/scoring';
 import type { HelperUploadEvent, InterruptionShowState } from '../types/highlights';
-import { GOOGLE_STORAGE_ENDPOINT, normalizeHighlightConfig, normalizeStorageEndpoint, onlyHighlightConfigChanged, validateHighlightConfig, withStoredHighlightConfig } from '../services/highlights/highlightConfig';
+import { GOOGLE_STORAGE_ENDPOINT, highlightConfigIssues, normalizeHighlightConfig, normalizeStorageEndpoint, onlyHighlightConfigChanged, validateHighlightConfig, withStoredHighlightConfig } from '../services/highlights/highlightConfig';
 import { buildCredentialRequest, CloudCredentialService, type SecureOBSTransport } from '../services/highlights/cloudCredentials';
 import { buildInterruptionPackage, buildPlaylist, isPlayable } from '../services/highlights/playlistStrategies';
 import { createHighlightStorage } from '../services/highlights/storageProviders';
@@ -50,6 +50,16 @@ describe('HMS config', () => {
     expect(prefix('../../public/./x')).toBe('highlights/public/x');
     expect(validateHighlightConfig(normalizeHighlightConfig({ storage: { cloud: { enabled: true, pathPrefix: 'a?b' } } })))
       .toEqual(['Cloud folder prefix may only contain letters, numbers, spaces, ".", "_", "-", "(", ")" and "/".']);
+  });
+
+  it('reports blank or out-of-range edited numbers and checks retention only when cloud storage is on', () => {
+    const edited = normalizeHighlightConfig({ storage: { cloud: { enabled: true } } });
+    edited.storage.cloud.retentionDays = -1;
+    edited.interruption.segmentSeconds = Number.NaN;
+    expect(highlightConfigIssues(edited).map(issue => issue.field)).toEqual(['retentionDays', 'segmentSeconds']);
+    expect(validateHighlightConfig(edited)).toContain('Seconds per clip must be a number from 0 to 60.');
+    edited.storage.cloud.enabled = false;
+    expect(highlightConfigIssues(edited).map(issue => issue.field)).toEqual(['segmentSeconds']);
   });
 
   it('keeps stored highlight settings when other OBS settings are saved from a stale copy', () => {

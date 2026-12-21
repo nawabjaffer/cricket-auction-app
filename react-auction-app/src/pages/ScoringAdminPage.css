@@ -10,7 +10,8 @@
   background: #0f0f1a;
   color: #e4e4e7;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  overflow-x: hidden;
+  /* clip (not hidden) so position: sticky descendants such as the highlight save bar still stick to the viewport */
+  overflow-x: clip;
 }
 
 .scoring-admin__bg {
@@ -106,6 +107,11 @@
 .scoring-admin__tab:hover {
   background: rgba(255, 255, 255, 0.06);
   color: #d4d4d8;
+}
+
+.scoring-admin__tab:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
 }
 
 .scoring-admin__tab.active {
@@ -2019,10 +2025,20 @@
 }
 
 .obs-ws-bottom-save {
+  display: flex;
+  gap: 0.5rem;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
   margin: 0;
   padding-top: 0.9rem;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.obs-ws-bottom-save .scoring-admin__hint {
+  flex: 1 1 100%;
+  margin: 0;
+  text-align: right;
 }
 
 .obs-search-picker {

@@ -1,0 +1,33 @@
+.confirm-dialog__backdrop {
+  --confirm-space-2: 0.5rem;
+  --confirm-space-4: 1rem;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: var(--confirm-space-4);
+  background: color-mix(in srgb, var(--theme-background) 75%, transparent);
+}
+
+.confirm-dialog {
+  width: min(28rem, 100%);
+  max-height: calc(100dvh - 2 * var(--confirm-space-4));
+  overflow-y: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.75rem;
+  background: var(--app-surface);
+  color: var(--app-text-primary);
+  box-shadow: 0 1.5rem 3rem color-mix(in srgb, var(--theme-background) 60%, transparent);
+}
+
+.confirm-dialog__title { margin: 0 0 var(--confirm-space-2); font-size: 1.1rem; }
+.confirm-dialog__body { color: var(--app-text-secondary); font-size: 0.9rem; line-height: 1.5; }
+.confirm-dialog__body p { margin: 0 0 var(--confirm-space-2); }
+.confirm-dialog__actions { display: flex; justify-content: flex-end; gap: var(--confirm-space-2); margin-top: var(--confirm-space-4); flex-wrap: wrap; }
+.confirm-dialog__actions .scoring-admin__btn { min-height: 2.75rem; white-space: normal; }
+.confirm-dialog__status { margin: var(--confirm-space-2) 0 0; color: var(--app-text-secondary); font-size: 0.8125rem; }
+.confirm-dialog:focus { outline: none; }
+.confirm-dialog:focus-visible,
+.confirm-dialog :is(button):focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }

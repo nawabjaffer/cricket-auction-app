@@ -1,9 +1,11 @@
 .obs-interruption {
+  --hms-primary: var(--franchise-intro-primary);
+  --hms-accent: var(--franchise-intro-accent);
   position: fixed;
   inset: 0;
   overflow: hidden;
   background: transparent;
-  color: #fff;
+  color: var(--franchise-intro-text);
   font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   pointer-events: none;
 }

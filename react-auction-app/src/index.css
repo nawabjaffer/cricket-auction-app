@@ -33,6 +33,10 @@
   --app-text-primary: #f8fafc;
   --app-text-secondary: #cbd5e1;
   --app-border: rgba(148, 163, 184, 0.28);
+  /* Franchise intro defaults (OBS interruption screen + admin preview) when a team has no brand colours */
+  --franchise-intro-primary: #0f172a;
+  --franchise-intro-accent: #facc15;
+  --franchise-intro-text: #ffffff;
 
   /* Typography */
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

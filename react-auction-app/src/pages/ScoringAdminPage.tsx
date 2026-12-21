@@ -26,11 +26,14 @@ import { initializeSharedOBSProfileService, sharedOBSProfileService } from '../s
 import { getActiveTenant } from '../services/tenantPath';
 import { cricHeroesReader, isValidCricHeroesUrl } from '../services/scoring/cricHeroesReader';
 import type { CricHeroesSnapshot } from '../services/scoring/cricHeroesReader';
+import { initializeScoringAdminServices } from '../services/scoring/scoringAdminServices';
 import { useCricHeroesSyncAdapter } from '../hooks/useCricHeroesSyncAdapter';
 import { uploadFileToStorage } from '../services';
 import { HIGHLIGHT_SETTINGS_SECTION_ID, HighlightIntegrationSettings, HighlightManagementPanel } from '../components/HighlightManagementPanel';
 import { onlyHighlightConfigChanged, withStoredHighlightConfig } from '../services/highlights/highlightConfig';
 import { useHighlightManagementConfig } from '../hooks/useHighlightManagementConfig';
+import { unsavedChanges } from '../services/unsavedChanges';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CRICHEROES_EXTENSION } from '../config/cricheroesExtension';
 import { CRICKET_REPLAY_SCENE, CRICKET_DRS_MEDIA_INPUT, CRICKET_LIVE_SCENE, obsStreamingPresetService } from '../services/obsStreamingPresetService';
 import BroadcastScheduleManager from '../components/AdminPanel/BroadcastScheduleManager';
@@ -152,9 +155,7 @@ function ScoringAdminPageContent({ configurationOnly = false }: { configurationO
         await realtimeSync.ensureInitialized();
         const db = realtimeSync.getDatabase();
         if (!db) throw new Error('Database not available after init');
-        scoringService.initialize(db, tenantPath('scoring'));
-        liveCommentService.initialize(db, tenantPath('scoring'));
-        cricHeroesMappingService.initialize(db, tenantPath('scoring'));
+        initializeScoringAdminServices(db, tenantPath('scoring'));
         if (!cancelled) setScoringReady(true);
       } catch (err) {
         console.warn('[ScoringAdmin] Init failed, retrying:', err);
@@ -189,6 +190,15 @@ function ScoringAdminPageContent({ configurationOnly = false }: { configurationO
   const [overlayConfig, setOverlayConfig] = useState<ScoringOverlayConfig>(DEFAULT_OVERLAY_CONFIG);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  // Tabs unmount their editors; a tab with unsaved edits (e.g. highlight settings) asks before discarding them.
+  const [blockedTab, setBlockedTab] = useState<{ tab: Tab; labels: string[] } | null>(null);
+  const selectTab = (tab: Tab, after?: () => void) => {
+    if (tab === activeTab) { after?.(); return; }
+    const labels = unsavedChanges.labels();
+    if (labels.length) { setBlockedTab({ tab, labels }); return; }
+    setActiveTab(tab);
+    after?.();
+  };
 
   // Load data (after scoring service is ready)
   useEffect(() => {
@@ -238,7 +248,7 @@ function ScoringAdminPageContent({ configurationOnly = false }: { configurationO
       <div className="scoring-admin__bg" />
 
       {/* Tabs */}
-      <nav className="scoring-admin__tabs">
+      <nav className="scoring-admin__tabs" aria-label="Scoring admin sections">
         {([
           { key: 'matches', icon: <IoTrophy size={16} />, label: configurationOnly ? 'Match Type' : 'Matches' },
           { key: 'provider', icon: <IoSettings size={16} />, label: 'Providers' },
@@ -253,8 +263,10 @@ function ScoringAdminPageContent({ configurationOnly = false }: { configurationO
         ] as { key: Tab; icon: React.ReactNode; label: string }[]).filter(tab => isScoringAdminTabVisible(tab.key, configurationOnly) && (!mobile || mobileScoringTabVisible(tab.key, mobileOptions))).map(tab => (
           <button
             key={tab.key}
+            type="button"
             className={`scoring-admin__tab ${activeTab === tab.key ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab.key)}
+            aria-current={activeTab === tab.key ? 'page' : undefined}
+            onClick={() => selectTab(tab.key)}
           >
             {tab.icon} {tab.label}
           </button>
@@ -348,13 +360,19 @@ function ScoringAdminPageContent({ configurationOnly = false }: { configurationO
           <HighlightManagementPanel
             matches={matches}
             onFeedback={showFeedback}
-            onOpenSettings={() => {
-              setActiveTab('obs');
+            onOpenSettings={() => selectTab('obs', () => {
               window.setTimeout(() => document.getElementById(HIGHLIGHT_SETTINGS_SECTION_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
-            }}
+            })}
           />
         )}
       </div>
+
+      <ConfirmDialog open={!!blockedTab} title="Discard unsaved changes?" confirmLabel="Discard and switch tab" tone="danger"
+        cancelLabel="Stay and save" onCancel={() => setBlockedTab(null)}
+        onConfirm={() => { if (blockedTab) setActiveTab(blockedTab.tab); setBlockedTab(null); }}>
+        <p>{blockedTab?.labels.join(', ')} {blockedTab?.labels.length === 1 ? 'has' : 'have'} unsaved changes.</p>
+        <p>Switching tabs discards them. Choose <strong>Stay and save</strong> to keep editing.</p>
+      </ConfirmDialog>
 
       {/* Feedback toast */}
       <AnimatePresence>
@@ -4964,7 +4982,7 @@ function OBSWebSocketTab({ config, setConfig, onFeedback, baseUrl, teams }: {
             Works over Wi-Fi when this browser and OBS can reach each other on the network.
           </p>
         </div>
-        <button className="scoring-admin__btn scoring-admin__btn--primary obs-ws-settings__save" onClick={handleSave} disabled={saving}>
+        <button type="button" className="scoring-admin__btn scoring-admin__btn--primary obs-ws-settings__save" onClick={handleSave} disabled={saving} aria-busy={saving || undefined}>
           <IoSave size={16} /> {saving ? 'Saving…' : 'Save OBS Settings'}
         </button>
       </div>
@@ -5790,9 +5808,10 @@ function OBSWebSocketTab({ config, setConfig, onFeedback, baseUrl, teams }: {
       </section>
 
       <div className="scoring-admin__actions obs-ws-bottom-save">
-        <button className="scoring-admin__btn scoring-admin__btn--primary" onClick={handleSave} disabled={saving}>
-          <IoSave size={16} /> {saving ? 'Saving…' : 'Save All OBS Settings'}
+        <button type="button" className="scoring-admin__btn scoring-admin__btn--secondary" onClick={handleSave} disabled={saving} aria-busy={saving || undefined}>
+          <IoSave size={16} /> {saving ? 'Saving…' : 'Save OBS Settings'}
         </button>
+        <p className="scoring-admin__hint">Saves connection, replay, scene and broadcast settings on this page. Highlight storage and interruption settings have their own <strong>Save highlight settings</strong> button.</p>
       </div>
     </div>
   );

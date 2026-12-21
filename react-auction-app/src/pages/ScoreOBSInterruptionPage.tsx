@@ -55,9 +55,10 @@ export default function ScoreOBSInterruptionPage() {
   const team = show.teamId === setup.teamB.id ? setup.teamB : setup.teamA;
   const intro = config.franchiseIntros[team.id];
   const logo = intro?.logoUrl || team.brandLogoUrl || team.logoUrl;
+  // Unset values fall back to the --franchise-intro-* theme tokens in ScoreOBSInterruptionPage.css.
   const style = {
-    '--hms-primary': intro?.primaryColor || team.primaryColor || '#0f172a',
-    '--hms-accent': intro?.secondaryColor || '#facc15',
+    '--hms-primary': intro?.primaryColor || team.primaryColor || undefined,
+    '--hms-accent': intro?.secondaryColor || undefined,
     '--hms-marquee-seconds': `${config.interruption.marqueeSpeedSeconds}s`,
   } as CSSProperties;
   const items = config.interruption.marqueeEnabled ? buildInterruptionMarquee(setup, match.live, config.interruption.marqueeMessage) : [];
